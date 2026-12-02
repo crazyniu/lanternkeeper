@@ -98,7 +98,6 @@ namespace Lanternkeeper.View
             _hud = new HudView(cam.transform, World, catalog, spriteMaterial, Diorama.HalfWidth, Diorama.HalfHeight);
             if (cam.GetComponent<AudioListener>() == null && FindAnyObjectByType<AudioListener>() == null) cam.gameObject.AddComponent<AudioListener>();
             _audio = new AudioView(cam.transform, World);
-            _minimap = new MinimapView(cam.transform, World, catalog, spriteMaterial);
             _menu = new MenuBar(cam.transform, catalog, spriteMaterial);
             _debug = new DebugPanel(cam.transform, World, catalog, spriteMaterial);
             _cutIn = new UltimateCutIn(cam.transform, catalog, spriteMaterial);
@@ -106,6 +105,7 @@ namespace Lanternkeeper.View
             _audio.SetAct(Mathf.Min(World.ActLoop, EnemyRoster.Acts.Length - 1));
             ItemStyle.HasSprite = catalog.Has;
             _ui = new UiKit(catalog); // screen-space GUI (2026-11-21 재기획 §5.1); panels move onto it one by one
+            _minimap = new MinimapView(_ui, World);
             _toasts = new ToastView(_ui);
             UiKit.Clicked = () => _audio.Ui("ui_click");
             _settings = new SettingsPanel(_ui) { OnPick = ChangeSetting, OnCharacters = OpenCharacters };
@@ -138,7 +138,7 @@ namespace Lanternkeeper.View
             }
             _offline = new OfflinePanel(_ui) { OnChanged = () => _saveSoon = true };
             _augment = new AugmentPanel(_ui, id => _audio.Sfx(id)) { OnChanged = () => _saveSoon = true };
-            _hunt = new HuntPanel(_ui);
+            _hunt = new HuntPanel(_ui, _minimap);
             _banner = new LootBanner(_ui);
             _tips = new FirstTips(_ui); // UX plan D4: first-time lines
             _eventPrompt = new EventPrompt(_ui); // UX plan D7: the event's choices as a box over the windows
@@ -636,7 +636,7 @@ namespace Lanternkeeper.View
                         if (over >= 0) { OpenFromMenu(over); goto AfterInput; }
                         bool panelOpen = _debug.Visible || _settings.Visible || _help.Visible || _journal.Visible || _mailbox.Visible || _gear.Visible
                             || _camp.Visible || _talents.Visible || _codex.Visible || _ringPanel.Visible;
-                        if (!panelOpen && _minimap.Hit(cam, mp)) { _minimap.ToggleLarge(); goto AfterInput; }
+                        if (!panelOpen && _minimap.Hit(mp)) { _minimap.ToggleLarge(); goto AfterInput; }
                     }
                 }
                 // F1 test panel: kept in player builds while 희승 tests them. Turn DebugPanel.Enabled off before release.
@@ -857,7 +857,6 @@ namespace Lanternkeeper.View
             {
                 _laidOutFor = half;
                 _hud.Layout(half.x, half.y, ui);
-                _minimap.Layout(half.x, half.y, ui);
                 _debug.SetScale(ui);
                 _menu.Layout(half.x, half.y, ui);
                 _cutIn.Layout(half.x, half.y, ui);

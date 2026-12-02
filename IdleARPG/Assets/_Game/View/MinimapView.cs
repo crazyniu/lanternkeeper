@@ -1,5 +1,6 @@
 using Lanternkeeper.Sim;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace Lanternkeeper.View
 {
@@ -11,79 +12,64 @@ namespace Lanternkeeper.View
     public sealed class MinimapView
     {
         const int RevealRadius = 9;
-        // A box in the top-right corner, centred on the hero; the map is clipped to it (HUD units, before UI scale).
-        const float BoxW = 2.8f, BoxH = 1.7f, K = 0.085f;
+        internal const float DockWidth = 232f, DockHeight = 116f, Margin = 16f;
+        const float CellScale = 6.5f;
 
         readonly SimWorld _world;
-        readonly Transform _root, _frame;
-        readonly SpriteRenderer _map, _hero, _back;
+        readonly RectTransform _root, _projection;
+        readonly RawImage _map;
+        readonly Image _hero;
         Texture2D _tex;
         Color32[] _px;
         bool[] _seen;
         Floor _builtFor;
         bool _dirty;
-        float _halfW, _halfH, _ui = 1f;
         public bool Visible { get; private set; }
-        /// <summary>Clicked open: the same map, much bigger, in the middle of the screen (click again to shrink).</summary>
         public bool Large { get; private set; }
+        public bool Docked => _root.gameObject.activeSelf && !Large;
 
         public void ToggleLarge() { Large = !Large; Place(); }
 
-        /// <summary>True when the screen point is on the map box.</summary>
-        public bool Hit(Camera cam, Vector2 screen)
-        {
-            if (!_root.gameObject.activeInHierarchy) return false;
-            var p = WorldPresenter.ScreenToWorld(cam, screen);
-            var b = _back.bounds;
-            return p.x >= b.min.x && p.x <= b.max.x && p.y >= b.min.y && p.y <= b.max.y;
-        }
+        public bool Hit(Vector2 screen) => _root.gameObject.activeInHierarchy &&
+            RectTransformUtility.RectangleContainsScreenPoint(_root, screen);
 
         static readonly Color32 None = new Color32(0, 0, 0, 0);
-        static readonly Color32 FloorC = new Color32(105, 92, 76, 110);
-        static readonly Color32 Edge = new Color32(214, 190, 140, 235);
+        static readonly Color32 FloorC = new Color32(125, 109, 82, 170);
+        static readonly Color32 Edge = new Color32(232, 209, 153, 245);
         static readonly Color32 BossEdge = new Color32(230, 90, 70, 245);
         static readonly Color32 GoldEdge = new Color32(240, 200, 110, 245);
 
-        public MinimapView(Transform camera, SimWorld world, SpriteCatalog catalog, Material material)
+        public MinimapView(UiKit ui, SimWorld world)
         {
             _world = world;
-            _root = new GameObject("Minimap").transform;
-            _root.SetParent(camera, false);
-            const float dot = 0.03125f;
-            _back = new GameObject("back").AddComponent<SpriteRenderer>();
-            _back.transform.SetParent(_root, false);
-            _back.sharedMaterial = material;
-            _back.sprite = catalog.Get("ui/dot");
-            _back.transform.localScale = new Vector3(BoxW / dot, BoxH / dot, 1f);
-            _back.color = new Color(0.02f, 0.02f, 0.03f, 0.72f);
-            _back.sortingOrder = 32039;
-            // 재기획 §5.8: the map sits in a drawn frame instead of floating loose in the corner.
-            // Drawn behind the map: only its border shows outside the clip box.
-            UiFrame.Make(_root, catalog, material, catalog.Has("ui/ui2_window_iron") ? "ui/ui2_window_iron" : UiFrame.Tooltip, new Vector2(BoxW + 0.16f, BoxH + 0.16f), Vector3.zero, 32038);
-            var mask = new GameObject("clip").AddComponent<SpriteMask>();
-            mask.transform.SetParent(_root, false);
-            mask.sprite = catalog.Get("ui/dot");
-            mask.transform.localScale = _back.transform.localScale;
-            mask.isCustomRangeActive = true;
-            mask.frontSortingOrder = 32042;
-            mask.backSortingOrder = 32039;
-            _frame = new GameObject("iso").transform;
-            _frame.SetParent(_root, false);
-            // ToWorld(x, y) = ((x − y)/2, −(x + y)/4): a 45° turn, then (√2/2, −√2/4), then the map scale K.
-            _frame.localScale = new Vector3(0.70710678f * K, -0.35355339f * K, 1f);
-            _map = new GameObject("map").AddComponent<SpriteRenderer>();
-            _map.transform.SetParent(_frame, false);
-            _map.transform.localRotation = Quaternion.Euler(0f, 0f, 45f);
-            _map.sharedMaterial = material;
-            _map.sortingOrder = 32040;
-            _map.maskInteraction = SpriteMaskInteraction.VisibleInsideMask;
-            _hero = new GameObject("hero").AddComponent<SpriteRenderer>();
-            _hero.transform.SetParent(_map.transform, false);
-            _hero.sharedMaterial = material;
-            _hero.sprite = catalog.Get("ui/dot");
-            _hero.color = new Color(1f, 0.8f, 0.45f);
-            _hero.sortingOrder = 32041;
-            _hero.maskInteraction = SpriteMaskInteraction.VisibleInsideMask;
+            _root = UiKit.Rect(ui.Root, "Minimap", 0f, 0f, DockWidth, DockHeight);
+            var frame = _root.gameObject.AddComponent<Image>();
+            frame.sprite = ui.Catalog.Get(ui.Catalog.Has("ui/ui2_window_iron") ? "ui/ui2_window_iron" : UiFrame.Tooltip);
+            frame.type = Image.Type.Sliced;
+            frame.raycastTarget = false;
+
+            var viewport = UiKit.Fill(_root, "Viewport", 0f, 0f, 0f, 0f, new Color(0.035f, 0.04f, 0.035f, 0.94f));
+            var clip = viewport.rectTransform;
+            clip.anchorMin = Vector2.zero;
+            clip.anchorMax = Vector2.one;
+            clip.offsetMin = new Vector2(7f, 7f);
+            clip.offsetMax = new Vector2(-7f, -7f);
+            clip.gameObject.AddComponent<RectMask2D>();
+
+            // A 45-degree turn and a half-height vertical scale project the floor texture onto the same diamond as the world.
+            _projection = UiKit.Centered(clip, "Projection", 0f, 0f);
+            var mapOrigin = UiKit.Centered(_projection, "Floor origin", 0f, 0f);
+            mapOrigin.localRotation = Quaternion.Euler(0f, 0f, 45f);
+            var imageRect = UiKit.Centered(mapOrigin, "Discovered tiles", 0f, 0f);
+            imageRect.pivot = Vector2.zero;
+            _map = imageRect.gameObject.AddComponent<RawImage>();
+            _map.raycastTarget = false;
+
+            var marker = UiKit.Centered(clip, "Hero", 9f, 9f);
+            marker.localRotation = Quaternion.Euler(0f, 0f, 45f);
+            UiKit.Fill(marker, "outline", 0f, 0f, 9f, 9f, new Color(0.1f, 0.07f, 0.035f));
+            _hero = UiKit.Fill(marker, "light", 2f, 2f, 5f, 5f, UiKit.Gold);
+            Place();
             try { Visible = PlayerPrefs.GetInt("minimap", 1) == 1; } catch { Visible = true; }
             _root.gameObject.SetActive(Visible);
         }
@@ -106,23 +92,22 @@ namespace Lanternkeeper.View
             _root.gameObject.SetActive(Visible && !hidden);
         }
 
-        public void Layout(float halfW, float halfH, float ui)
-        {
-            _halfW = halfW; _halfH = halfH; _ui = ui;
-            Place();
-        }
-
         void Place()
         {
-            _back.color = new Color(0.02f, 0.02f, 0.03f, Large ? 0.82f : 0.45f); // the big map sits over the fight: darker behind it
             if (Large)
             {
-                _root.localScale = Vector3.one * _ui * 2.6f;
-                _root.localPosition = new Vector3(0f, 0.2f * _ui, 9.5f);
-                return;
+                _root.anchorMin = new Vector2(0.23f, 0.28f);
+                _root.anchorMax = new Vector2(0.77f, 0.72f);
+                _root.offsetMin = _root.offsetMax = Vector2.zero;
             }
-            _root.localScale = Vector3.one * _ui;
-            _root.localPosition = new Vector3(_halfW - (0.3f + BoxW / 2f) * _ui, _halfH - (0.3f + BoxH / 2f) * _ui, 9.5f);
+            else
+            {
+                _root.anchorMin = _root.anchorMax = _root.pivot = Vector2.one;
+                _root.sizeDelta = new Vector2(DockWidth, DockHeight);
+                _root.anchoredPosition = new Vector2(-Margin, -Margin);
+            }
+            float scale = CellScale * (Large ? 2f : 1f);
+            _projection.localScale = new Vector3(0.70710678f * scale, -0.35355339f * scale, 1f);
         }
 
         void Build()
@@ -131,12 +116,12 @@ namespace Lanternkeeper.View
             _builtFor = f;
             if (_tex == null || _tex.width != f.Width || _tex.height != f.Height)
             {
-                if (_map.sprite != null) Object.Destroy(_map.sprite);
                 if (_tex != null) Object.Destroy(_tex);
                 _tex = new Texture2D(f.Width, f.Height, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
                 _px = new Color32[f.Width * f.Height];
                 _seen = new bool[f.Width * f.Height];
-                _map.sprite = Sprite.Create(_tex, new Rect(0, 0, f.Width, f.Height), Vector2.zero, 1f);
+                _map.texture = _tex;
+                _map.rectTransform.sizeDelta = new Vector2(f.Width, f.Height);
             }
             System.Array.Clear(_seen, 0, _seen.Length);
             for (int i = 0; i < _px.Length; i++) _px[i] = None;
@@ -175,12 +160,7 @@ namespace Lanternkeeper.View
         {
             if (!Visible || _tex == null) return;
             if (_dirty) { _tex.SetPixels32(_px); _tex.Apply(false); _dirty = false; }
-            // The dot lives in the map's pixel space (1 unit = 1 cell); 2.5 cells wide so it reads at this scale.
-            _hero.transform.localPosition = new Vector3(heroPos.X, heroPos.Y, 0f);
-            // Keep the hero in the middle of the box: shift the map by the hero's own (scaled) world position.
-            var w = IsoProjection.ToWorld(heroPos);
-            _frame.localPosition = new Vector3(-w.x * K, -w.y * K, 0f);
-            _hero.transform.localScale = Vector3.one * (2.5f / (_hero.sprite != null ? _hero.sprite.bounds.size.x : 1f));
+            _map.rectTransform.anchoredPosition = new Vector2(-heroPos.X, -heroPos.Y);
             float pulse = 0.75f + 0.25f * Mathf.Sin(Time.time * 4f);
             _hero.color = new Color(1f, 0.8f * pulse + 0.15f, 0.45f, 1f);
         }

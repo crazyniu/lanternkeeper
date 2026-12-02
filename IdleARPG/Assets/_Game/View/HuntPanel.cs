@@ -13,28 +13,46 @@ namespace Lanternkeeper.View
     /// </summary>
     public sealed class HuntPanel
     {
-        const float W = 268f, H = 74f;
+        const float W = MinimapView.DockWidth, H = 112f;
+        readonly MinimapView _minimap;
+        bool _docked;
         readonly RectTransform _root;
-        readonly Text _left, _right, _delta;
+        readonly Text[] _values = new Text[4], _trends = new Text[4];
+        readonly Text _delta;
         readonly Queue<(float t, int kills, long xp, int ash)> _samples = new Queue<(float, int, long, int)>();
         float _sampleAt, _deltaFor, _lastDps;
         bool _changed;
         float _prevKpm, _prevXph, _prevAph, _prevDps, _prevAt;
         public bool Visible = true;
 
-        public HuntPanel(UiKit ui)
+        public HuntPanel(UiKit ui, MinimapView minimap)
         {
+            _minimap = minimap;
             _root = UiKit.Rect(ui.Root, "Hunt Panel", 0f, 0f, W, H);
-            _root.anchorMin = _root.anchorMax = _root.pivot = new Vector2(1f, 1f);
-            _root.anchoredPosition = new Vector2(-24f, -204f);
+            _root.anchorMin = _root.anchorMax = _root.pivot = Vector2.one;
+            Place();
+
             var plate = _root.gameObject.AddComponent<Image>();
-            plate.color = new Color(0.03f, 0.02f, 0.03f, 0.62f);
+            plate.color = new Color(0.055f, 0.05f, 0.043f, 0.92f);
             plate.raycastTarget = false;
-            UiKit.Fill(_root, "edge", 0f, 0f, W, 1f, new Color(1f, 0.78f, 0.45f, 0.35f));
-            UiKit.Fill(_root, "edge", 0f, H - 1f, W, 1f, new Color(1f, 0.78f, 0.45f, 0.2f));
-            _left = UiKit.Label(_root, "", 8f, 6f, W / 2f - 8f, H - 12f, 11, TextAnchor.UpperLeft, UiKit.Dim);
-            _right = UiKit.Label(_root, "", W / 2f, 6f, W / 2f - 8f, H - 12f, 11, TextAnchor.UpperRight, UiKit.Ink);
-            _delta = UiKit.Label(_root, "", 0f, H + 2f, W, 16f, 12, TextAnchor.UpperRight, UiKit.Good, title: true);
+            UiKit.Fill(_root, "top edge", 0f, 0f, W, 1f, new Color(0.65f, 0.50f, 0.30f, 0.80f));
+            UiKit.Fill(_root, "bottom edge", 0f, H - 1f, W, 1f, new Color(0.65f, 0.50f, 0.30f, 0.45f));
+            string[] labels = { "분당 처치", "시간당 경험치", "시간당 잿 파편", "초당 피해(예상)" };
+            for (int i = 0; i < labels.Length; i++)
+            {
+                float y = 6f + i * 25f;
+                UiKit.Label(_root, labels[i], 12f, y, 140f, 25f, 15, TextAnchor.MiddleLeft, UiKit.Ink);
+                _values[i] = UiKit.Label(_root, "", 146f, y, 55f, 25f, 17, TextAnchor.MiddleRight, UiKit.Gold);
+                _trends[i] = UiKit.Label(_root, "", 205f, y, 16f, 25f, 14, TextAnchor.MiddleCenter);
+            }
+            _delta = UiKit.Label(_root, "", 0f, H + 2f, W, 23f, 16, TextAnchor.MiddleRight, UiKit.Good);
+        }
+
+        void Place()
+        {
+            _docked = _minimap.Docked;
+            float top = MinimapView.Margin + (_docked ? MinimapView.DockHeight + 6f : 0f);
+            _root.anchoredPosition = new Vector2(-MinimapView.Margin, -top);
         }
 
         /// <summary>A new piece, a card or a level: the next frame says what it did to the damage (a buff's swing does not).</summary>
@@ -48,6 +66,7 @@ namespace Lanternkeeper.View
         public void Update(SimWorld w, float dt, bool show)
         {
             _root.gameObject.SetActive(show && Visible);
+            if (_docked != _minimap.Docked) Place();
             float now = Time.unscaledTime;
             float dps = HeroStats.Dps(w.Hero);
             if (_changed && _lastDps > 0f && Mathf.Abs(dps - _lastDps) / _lastDps >= 0.02f)
@@ -72,15 +91,19 @@ namespace Lanternkeeper.View
             float aph = Mathf.Max(0f, (w.Bag.AshShards - first.ash) / span * 3600f);
             // Arrows against the reading a minute ago.
             if (_prevAt == 0f || now - _prevAt >= 60f) { _prevKpm = kpm; _prevXph = xph; _prevAph = aph; _prevDps = dps; _prevAt = now; }
-            _left.text = "분당 처치\n시간당 경험치\n시간당 잿 파편\n초당 피해(예상)";
-            _right.text = Line(kpm, _prevKpm, kpm.ToString("0")) + "\n" + Line(xph, _prevXph, DamageNumbers.Short(xph))
-                + "\n" + Line(aph, _prevAph, DamageNumbers.Short(aph)) + "\n" + Line(dps, _prevDps, DamageNumbers.Short(dps));
+            SetReading(0, kpm, _prevKpm, kpm.ToString("0"));
+            SetReading(1, xph, _prevXph, DamageNumbers.Short(xph));
+            SetReading(2, aph, _prevAph, DamageNumbers.Short(aph));
+            SetReading(3, dps, _prevDps, DamageNumbers.Short(dps));
         }
 
-        static string Line(float v, float before, string text)
+        void SetReading(int row, float value, float before, string text)
         {
-            string arrow = before <= 0f || Mathf.Abs(v - before) / Mathf.Max(1f, before) < 0.05f ? "  " : v > before ? " <color=#9fd28a>▲</color>" : " <color=#ff8a7a>▼</color>";
-            return "<color=#f2e6cf>" + text + "</color>" + arrow;
+            _values[row].text = value <= 0f ? "0" : text;
+            var trend = _trends[row];
+            trend.text = before <= 0f || Mathf.Abs(value - before) / Mathf.Max(1f, before) < 0.05f
+                ? "" : value > before ? "▲" : "▼";
+            trend.color = value >= before ? UiKit.Good : UiKit.Bad;
         }
     }
 
