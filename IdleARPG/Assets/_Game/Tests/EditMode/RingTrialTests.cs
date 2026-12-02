@@ -21,6 +21,24 @@ namespace Lanternkeeper.Tests
         }
 
         [Test]
+        public void Saved_equipment_does_not_share_mutable_state_with_the_world_or_its_copies()
+        {
+            var world = new SimWorld(7);
+            var item = world.DropItem(world.Hero.Pos, Rarity.Legendary);
+            var save = world.ToSave();
+            var first = SimWorld.FromSave(save);
+            var second = SimWorld.FromSave(save);
+            var copy = first.FindItem(item.Uid);
+
+            world.ToggleLock(item.Uid);
+            Assert.That(SimWorld.FromSave(save).FindItem(item.Uid).Locked, Is.False);
+            copy.Affixes.Clear();
+            copy.RuneSlots.Add(1);
+            Assert.That(second.FindItem(item.Uid).Affixes, Is.Not.Empty);
+            Assert.That(second.FindItem(item.Uid).RuneSlots, Is.Empty);
+        }
+
+        [Test]
         public void Same_world_same_trial()
         {
             var a = new SimWorld(5, "ashknight");

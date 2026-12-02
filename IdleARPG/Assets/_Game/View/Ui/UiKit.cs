@@ -50,6 +50,7 @@ namespace Lanternkeeper.View
         public void UpdateScale()
         {
             float s = Mathf.Min(Screen.height / RefHeight, Screen.width / RefWidth);
+            if (s <= 0f) return;
             if (!Mathf.Approximately(_scaler.scaleFactor, s)) _scaler.scaleFactor = s;
         }
 

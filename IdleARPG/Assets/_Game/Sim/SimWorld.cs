@@ -144,7 +144,7 @@ namespace Lanternkeeper.Sim
         void SeedEfficiency(float kpm, float xpm, float dpm)
         {
             _minutes.Clear();
-            if (kpm <= 0f && xpm <= 0f) return;
+            if (kpm <= 0f && xpm <= 0f && dpm <= 0f) return;
             for (int i = 0; i < WindowMinutes; i++) _minutes.Enqueue((kpm, xpm, dpm));
         }
 
@@ -191,8 +191,8 @@ namespace Lanternkeeper.Sim
                 DropsPerMinute = DropsPerMinute,
             };
             for (int i = 0; i < Hero.Gear.Spots.Length; i++)
-                if (Hero.Gear.Spots[i] != null) s.Equipped.Add(new EquippedEntry { Spot = i, Item = Hero.Gear.Spots[i] });
-            s.Bag.AddRange(Bag.Items);
+                if (Hero.Gear.Spots[i] != null) s.Equipped.Add(new EquippedEntry { Spot = i, Item = Hero.Gear.Spots[i].Copy() });
+            foreach (var item in Bag.Items) s.Bag.Add(item.Copy());
             foreach (var it in RecentDrops) s.RecentDropUids.Add(it.Uid);
             s.Preset = Hero.Preset;
             s.TalentFocus = Hero.TalentFocus;
@@ -239,7 +239,8 @@ namespace Lanternkeeper.Sim
             double minutes = r.CappedSeconds / 60.0;
             r.Kills = (int)Math.Round(KillsPerMinute * minutes * OfflineRules.Efficiency);
             r.XpGained = (long)Math.Round(XpPerMinute * minutes * OfflineRules.Efficiency);
-            int drops = (int)Math.Round(DropsPerMinute * minutes * OfflineRules.Efficiency);
+            r.DropsRolled = (int)Math.Round(DropsPerMinute * minutes * OfflineRules.Efficiency);
+            if (r.Empty) return r;
 
             int ash0 = Bag.AshShards;
             Events.Clear();
@@ -278,7 +279,7 @@ namespace Lanternkeeper.Sim
             }
 
             var dropped = new List<Item>();
-            for (int i = 0; i < drops; i++)
+            for (int i = 0; i < r.DropsRolled; i++)
             {
                 var item = DropItem(Hero.Pos, Rarity.Common);
                 dropped.Add(item);
@@ -318,12 +319,13 @@ namespace Lanternkeeper.Sim
             foreach (var e in s.Equipped)
                 if (e?.Item != null && e.Spot >= 0 && e.Spot < h.Gear.Spots.Length && ItemData.HasBase(e.Item.BaseId))
                 {
-                    ItemGen.AdoptForClass(e.Item, h.ClassId); // gear from before class bases becomes this class's
-                    ItemGen.AdoptUnique(e.Item); // a unique from before 11-24 gets its id and its own power
+                    var item = e.Item.Copy();
+                    ItemGen.AdoptForClass(item, h.ClassId); // gear from before class bases becomes this class's
+                    ItemGen.AdoptUnique(item); // a unique from before 11-24 gets its id and its own power
                     // Another class's unique worn from an older save comes off into the bag (it can't be worn now).
-                    if (!HeroStats.FitsClass(e.Item, h.ClassId)) { offClass.Add(e.Item); maxUid = Math.Max(maxUid, e.Item.Uid); continue; }
-                    h.Gear.Spots[e.Spot] = e.Item;
-                    maxUid = Math.Max(maxUid, e.Item.Uid);
+                    maxUid = Math.Max(maxUid, item.Uid);
+                    if (!HeroStats.FitsClass(item, h.ClassId)) { offClass.Add(item); continue; }
+                    h.Gear.Spots[e.Spot] = item;
                 }
             HeroStats.Recompute(h);
             h.Stats.Hp = h.Stats.MaxHp * Math.Max(0.05f, Math.Min(1f, s.HpFraction));
@@ -333,7 +335,14 @@ namespace Lanternkeeper.Sim
             w._minuteKills0 = s.Kills;
             w.Bag.Items.Clear();
             foreach (var it in s.Bag)
-                if (it != null && ItemData.HasBase(it.BaseId)) { ItemGen.AdoptForClass(it, h.ClassId); ItemGen.AdoptUnique(it); w.Bag.Items.Add(it); maxUid = Math.Max(maxUid, it.Uid); }
+                if (it != null && ItemData.HasBase(it.BaseId))
+                {
+                    var item = it.Copy();
+                    ItemGen.AdoptForClass(item, h.ClassId);
+                    ItemGen.AdoptUnique(item);
+                    w.Bag.Items.Add(item);
+                    maxUid = Math.Max(maxUid, item.Uid);
+                }
             w.Bag.Items.AddRange(offClass); // taken off above; Trim below keeps the bag at forty
             w.NextItemUid = Math.Max(Math.Max(1, s.NextItemUid), maxUid + 1); // never reuse a uid
             w._dropsTotal = 0;
@@ -750,6 +759,8 @@ namespace Lanternkeeper.Sim
             Hero.Stats.Hp = Math.Min(Hero.Stats.MaxHp, Hero.Stats.Hp + Hero.Stats.MaxHp * rate * Dt);
         }
 
+        readonly HashSet<int> _roomsWithLivingEnemies = new HashSet<int>();
+
         void UpdateRooms()
         {
             bool allCleared = true;
@@ -764,23 +775,21 @@ namespace Lanternkeeper.Sim
                 }
                 if (here.Kind == RoomKind.Event) OfferEvent(here);
             }
+            // Record occupancy once, after the room-entry event has had a chance to spawn enemies.
+            _roomsWithLivingEnemies.Clear();
+            foreach (var e in _enemies) if (e.Alive) _roomsWithLivingEnemies.Add(e.HomeRoom);
             foreach (var room in Floor.Rooms)
             {
-                if (!room.Cleared && (room.Visited || !NeedsVisit(room)))
+                if (!room.Cleared && !_roomsWithLivingEnemies.Contains(room.Id) && (room.Visited || !RequiresVisit(room)))
                 {
-                    bool any = false;
-                    foreach (var e in _enemies) if (e.Alive && e.HomeRoom == room.Id) { any = true; break; }
-                    if (!any)
+                    room.Cleared = true;
+                    Events.Add(new SimEvent { Type = SimEventType.RoomCleared, TargetId = room.Id, Pos = CenterOf(room) });
+                    OnRoomCleared(room);
+                    if (room.Kind == RoomKind.Treasure)
                     {
-                        room.Cleared = true;
-                        Events.Add(new SimEvent { Type = SimEventType.RoomCleared, TargetId = room.Id, Pos = CenterOf(room) });
-                        OnRoomCleared(room);
-                        if (room.Kind == RoomKind.Treasure)
-                        {
-                            var chest = ChestPos(Floor, room);
-                            Events.Add(new SimEvent { Type = SimEventType.ChestOpened, TargetId = room.Id, Pos = chest });
-                            for (int i = 0; i < DropTable.ChestDrops; i++) DropItem(chest, i == 0 ? Rarity.Rare : Rarity.Common);
-                        }
+                        var chest = ChestPos(Floor, room);
+                        Events.Add(new SimEvent { Type = SimEventType.ChestOpened, TargetId = room.Id, Pos = chest });
+                        for (int i = 0; i < DropTable.ChestDrops; i++) DropItem(chest, i == 0 ? Rarity.Rare : Rarity.Common);
                     }
                 }
                 if (room.Kind == RoomKind.Boss) allCleared = room.Cleared; // the floor ends when its boss falls
@@ -862,8 +871,10 @@ namespace Lanternkeeper.Sim
         /// A room the hero must still walk into: one with monsters left, or a treasure, event or boss room. A fought-out
         /// room (its pack chased the hero out and died) counts as cleared without a visit.
         /// </summary>
-        bool NeedsVisit(Room room) =>
-            room.Kind == RoomKind.Treasure || room.Kind == RoomKind.Event || room.Kind == RoomKind.Boss || AliveIn(room) > 0;
+        static bool RequiresVisit(Room room) =>
+            room.Kind == RoomKind.Treasure || room.Kind == RoomKind.Event || room.Kind == RoomKind.Boss;
+
+        bool NeedsVisit(Room room) => RequiresVisit(room) || AliveIn(room) > 0;
 
         int AliveIn(Room room)
         {
@@ -887,14 +898,20 @@ namespace Lanternkeeper.Sim
         }
 
         /// <summary>Walking steps (8-way, cells) from <paramref name="from"/> to every cell; -1 where it cannot reach.</summary>
-        int[] StepsFrom(Vec2 from)
+        readonly Queue<int> _stepQueue = new Queue<int>();
+        int[] _heroSteps = Array.Empty<int>();
+        int[] _bossSteps = Array.Empty<int>();
+
+        int[] StepsFrom(Vec2 from, ref int[] field)
         {
             int w = Floor.Width, h = Floor.Height;
-            var d = new int[w * h];
-            for (int i = 0; i < d.Length; i++) d[i] = -1;
+            if (field.Length < w * h) field = new int[w * h];
+            var d = field;
+            for (int i = 0; i < w * h; i++) d[i] = -1;
             int sx = (int)from.X, sy = (int)from.Y;
             if (!Floor.IsWalkable(sx, sy)) return d;
-            var q = new Queue<int>();
+            var q = _stepQueue;
+            q.Clear();
             d[sy * w + sx] = 0;
             q.Enqueue(sy * w + sx);
             while (q.Count > 0)
@@ -922,7 +939,6 @@ namespace Lanternkeeper.Sim
 
         Room _exploreRoom;
         long _exploreUntil;
-        int[] _bossSteps;
         Floor _bossStepsFloor;
         /// <summary>How strongly the sweep leans away from the boss: rooms far from it first, so the walk ends there.</summary>
         public const float SweepBias = 0.5f;
@@ -973,10 +989,10 @@ namespace Lanternkeeper.Sim
 
             // Walking steps, not rooms-between: a room two doors away down a short corridor beat one next door around a
             // long wall, and the hero took the long way round with the path in plain sight.
-            var steps = StepsFrom(Hero.Pos);
+            var steps = StepsFrom(Hero.Pos, ref _heroSteps);
             Room boss = null;
             foreach (var room in Floor.Rooms) if (room.Kind == RoomKind.Boss) { boss = room; break; }
-            if (boss != null && _bossStepsFloor != Floor) { _bossSteps = StepsFrom(CenterOf(boss)); _bossStepsFloor = Floor; }
+            if (boss != null && _bossStepsFloor != Floor) { StepsFrom(CenterOf(boss), ref _bossSteps); _bossStepsFloor = Floor; }
 
             Room best = null;
             float bestScore = float.MaxValue;

@@ -15,7 +15,8 @@ namespace Lanternkeeper.Sim
         public int WickLevelsGained;
         public readonly List<Item> Legendaries = new List<Item>();
         public readonly List<Item> Equipped = new List<Item>();
-        public bool Empty => Kills == 0 && XpGained == 0;
+        public int DropsRolled;
+        public bool Empty => Kills == 0 && XpGained == 0 && DropsRolled == 0;
     }
 
     public static class OfflineRules

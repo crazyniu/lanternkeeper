@@ -65,6 +65,14 @@ namespace Lanternkeeper.Sim
         /// <summary>잠금 (gear panel): never salvaged, by hand, by 일괄 분해 or by a full bag. Old saves: unlocked.</summary>
         public bool Locked;
 
+        internal Item Copy()
+        {
+            var copy = (Item)MemberwiseClone();
+            copy.Affixes = Affixes != null ? new List<AffixRoll>(Affixes) : new List<AffixRoll>();
+            copy.RuneSlots = RuneSlots != null ? new List<int>(RuneSlots) : new List<int>();
+            return copy;
+        }
+
         public static int StabilityBudget(Rarity r) => r == Rarity.Magic ? 10 : r == Rarity.Rare ? 20 : r == Rarity.Legendary ? 30 : 0;
         public int StabilityLeft => Stability < 0 ? StabilityBudget(Rarity) : Stability;
 

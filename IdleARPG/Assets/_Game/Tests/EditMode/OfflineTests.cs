@@ -33,6 +33,30 @@ namespace Lanternkeeper.Tests
         }
 
         [Test]
+        public void Loot_only_session_keeps_its_rate_and_reports_rewards()
+        {
+            var save = new SimWorld(61).ToSave();
+            save.DropsPerMinute = 2f;
+            var world = SimWorld.FromSave(save);
+            var report = world.ApplyOffline(60);
+            Assert.That(world.DropsPerMinute, Is.EqualTo(2f));
+            Assert.That(report.Kills, Is.Zero);
+            Assert.That(report.XpGained, Is.Zero);
+            Assert.That(report.Empty, Is.False, "loot-only rewards need a summary and immediate save");
+        }
+
+        [Test]
+        public void Offline_without_any_rewards_does_not_heal()
+        {
+            var save = new SimWorld(61).ToSave();
+            save.HpFraction = 0.25f;
+            var world = SimWorld.FromSave(save);
+            var hp = world.Hero.Stats.Hp;
+            Assert.That(world.ApplyOffline(3600).Empty, Is.True);
+            Assert.That(world.Hero.Stats.Hp, Is.EqualTo(hp));
+        }
+
+        [Test]
         public void Every_offline_legendary_is_kept()
         {
             var w = WithRates(60f, 50f);
