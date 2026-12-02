@@ -105,15 +105,21 @@ namespace Lanternkeeper.View
             _hud = new HudView(cam.transform, World, catalog, spriteMaterial, Diorama.HalfWidth, Diorama.HalfHeight);
             if (cam.GetComponent<AudioListener>() == null && FindAnyObjectByType<AudioListener>() == null) cam.gameObject.AddComponent<AudioListener>();
             _audio = new AudioView(cam.transform, World);
-            _minimap = new MinimapView(cam.transform, World, catalog, spriteMaterial);
             _menu = new MenuBar(cam.transform, catalog, spriteMaterial);
-            _debug = new DebugPanel(cam.transform, World, catalog, spriteMaterial);
             _cutIn = new UltimateCutIn(cam.transform, catalog, spriteMaterial);
             _fade = new ScreenFade(cam.transform, catalog, spriteMaterial);
             _audio.SetAct(Mathf.Min(World.ActLoop, EnemyRoster.Acts.Length - 1));
             ItemStyle.HasSprite = catalog.Has;
             _ui = new UiKit(catalog); // screen-space GUI (2026-11-21 재기획 §5.1); panels move onto it one by one
-            _toasts = new ToastView(_ui);
+            _minimap = new MinimapView(_ui, World);
+            _debug = new DebugPanel(_ui, World);
+            _hudBar = new HudBar(_ui, World) { OpenMenu = OpenFromMenu };
+            _toasts = new ToastView(_ui, _hudBar.ProgressPanel);
+            var shade = UiKit.Fill(_ui.Root, "Reading backdrop", 0f, 0f, 0f, 0f, new Color(0.015f, 0.015f, 0.02f, 0.55f));
+            shade.rectTransform.anchorMin = Vector2.zero;
+            shade.rectTransform.anchorMax = Vector2.one;
+            _readingShade = shade.gameObject;
+            _readingShade.SetActive(false);
             UiKit.Clicked = () => _audio.Ui("ui_click");
             _settings = new SettingsPanel(_ui) { OnPick = ChangeSetting, OnCharacters = OpenCharacters };
             _help = new HelpPanel(_ui);
@@ -131,7 +137,6 @@ namespace Lanternkeeper.View
             _gear.OnNotice = _toasts.Tip;
             _ringPanel.OnChanged = () => _saveSoon = true;
             // 재기획 §5.8: the screen HUD (lantern vial, skill bar, icon menu) replaces the world-space corner and menu.
-            _hudBar = new HudBar(_ui, World) { OpenMenu = OpenFromMenu };
             _hud.HideCorner();
             _menu.Hidden = true;
             _classSelect = new ClassSelectPanel(_ui) { OnPick = ChooseClass };
@@ -145,10 +150,10 @@ namespace Lanternkeeper.View
             }
             _offline = new OfflinePanel(_ui) { OnChanged = () => _saveSoon = true };
             _augment = new AugmentPanel(_ui, id => _audio.Sfx(id)) { OnChanged = () => _saveSoon = true };
-            _hunt = new HuntPanel(_ui);
+            _hunt = new HuntPanel(_ui, _minimap);
             _banner = new LootBanner(_ui);
-            _tips = new FirstTips(_ui); // UX plan D4: first-time lines
-            _eventPrompt = new EventPrompt(_ui); // UX plan D7: the event's choices as a box over the windows
+            _tips = new FirstTips(_hudBar.ProgressPanel); // UX plan D4: first-time lines
+            _eventPrompt = new EventPrompt(_ui, World, _minimap);
             _reveal = new LootReveal(_ui); // 11-24: a legendary or unique find gets its own card
             _reveal.OnOpenBag = () => { if (!_gear.Visible) OpenFromMenu(0); };
             _reveal.OnEquipped = () => _saveSoon = true;
@@ -231,6 +236,7 @@ namespace Lanternkeeper.View
         void OpenCharacters()
         {
             if (_settings.Visible) _settings.Toggle();
+            _minimap.Hide(true);
             _classSelect.Open(World.Hero.ClassId, CharacterSummary, true);
         }
 
@@ -453,6 +459,7 @@ namespace Lanternkeeper.View
 
         Action _tick;
         HudBar _hudBar;
+        GameObject _readingShade;
         // 정체 알림: the best floor and when it was last beaten, deaths since then (real time: it is for the watcher).
         int _bestFloor = -1, _deathsAtBest;
         float _bestAt, _stuckToldAt = -1e9f;
@@ -530,10 +537,7 @@ namespace Lanternkeeper.View
                 case 9: GameSettings.ToggleNotices(); break;
                 case 10: GameSettings.ToggleBlood(); break;
                 case 12: GameLanguage.Toggle(); break;
-                case 11:
-                    UiFont.CycleNext();
-                    _toasts.Setting("글꼴 · " + UiFont.SetNames[UiFont.NextSet] + (UiFont.NextSet != UiFont.Set ? " (다시 시작하면 바뀝니다)" : ""));
-                    break;
+                case 11: UiFont.Cycle(); break;
             }
             RefreshSettings();
         }
@@ -608,9 +612,6 @@ namespace Lanternkeeper.View
             _clock.Step(dt * simSpeed, _tick);
             _view.Render(_clock.Alpha, dt);
             _hud.Render(Time.deltaTime);
-            _hudBar.SetWindowOpen(_anyWindowWas || _character.Visible);
-            _hudBar.Render(Time.unscaledDeltaTime);
-            _minimap.Render(World.Hero.Pos);
             _cutIn.Render(Time.unscaledDeltaTime);
             _fade.Render(Time.unscaledDeltaTime);
             _mailbox.Render();
@@ -618,16 +619,22 @@ namespace Lanternkeeper.View
             // own seconds later, 11-23): while one is open the offer waits - its auto-pick clock held - and comes on close.
             bool reading = _gear.Visible || _character.Visible || _ringPanel.Visible || _talents.Visible || _camp.Visible || _codex.Visible
                 || _mailbox.Visible || _settings.Visible || _help.Visible || _journal.Visible || _debug.Visible;
+            if (_readingShade.activeSelf != reading) _readingShade.SetActive(reading);
             if (reading && World.Hero.AugOffer != null && !_augment.Visible) World.Hero.AugOfferAt = World.Time;
             _augment.Update(Time.deltaTime, World, !_offline.Visible && !_classSelect.Visible && !reading);
-            // The hunt board steps aside while a window is open: windows cut it down to bare numbers (loop 2 P0).
-            _hunt.Update(World, Time.unscaledDeltaTime, !_uiHidden && !_offline.Visible && !_classSelect.Visible && !reading);
-            _tips.Hidden = _uiHidden || _offline.Visible || _classSelect.Visible || _augment.Visible;
+            bool hidden = _uiHidden || _offline.Visible || _classSelect.Visible || reading;
+            _hudBar.SetWindowOpen(reading || _offline.Visible || _augment.Visible);
+            _hudBar.Render(Time.unscaledDeltaTime);
+            _minimap.Hide(hidden || _augment.Visible);
+            _minimap.Render(World.Hero.Pos);
+            bool choosingAugment = _augment.Visible || World.Hero.AugOffer != null;
+            _eventPrompt.Render(World, hidden || choosingAugment);
+            _hunt.Update(World, Time.unscaledDeltaTime, !hidden && !_eventPrompt.Visible);
+            _tips.Hidden = hidden || choosingAugment;
             _tips.Render(Time.unscaledDeltaTime);
-            // Under an open window it waits (critique 6: the box lay over the skill card); its own timer still picks the default.
-            _eventPrompt.Render(World, _uiHidden || _offline.Visible || _classSelect.Visible || _anyWindowWas || _character.Visible);
-            _reveal.Render(World, _uiHidden || _offline.Visible || _classSelect.Visible || _anyWindowWas || _character.Visible); // never over a window
-            _banner.Update(Time.unscaledDeltaTime);
+            bool deferLoot = hidden || choosingAugment || _eventPrompt.Visible;
+            _reveal.Render(World, deferLoot);
+            _banner.Update(Time.unscaledDeltaTime, deferLoot || _reveal.Visible);
 
             var kb = UnityEngine.InputSystem.Keyboard.current;
             var mouse = UnityEngine.InputSystem.Mouse.current;
@@ -654,7 +661,7 @@ namespace Lanternkeeper.View
                         if (over >= 0) { OpenFromMenu(over); goto AfterInput; }
                         bool panelOpen = _debug.Visible || _settings.Visible || _help.Visible || _journal.Visible || _mailbox.Visible || _gear.Visible
                             || _camp.Visible || _talents.Visible || _codex.Visible || _ringPanel.Visible || _character.Visible;
-                        if (!panelOpen && _minimap.Hit(cam, mp)) { _minimap.ToggleLarge(); goto AfterInput; }
+                        if (!panelOpen && _minimap.Hit(mp)) { _minimap.ToggleLarge(); goto AfterInput; }
                     }
                 }
                 // F1 test panel: kept in player builds while 희승 tests them. Turn DebugPanel.Enabled off before release.
@@ -729,7 +736,7 @@ namespace Lanternkeeper.View
                     for (int i = 0; i < 8; i++)
                         if ((i == 0 ? kb.digit1Key : i == 1 ? kb.digit2Key : i == 2 ? kb.digit3Key : i == 3 ? kb.digit4Key : i == 4 ? kb.digit5Key : i == 5 ? kb.digit6Key : i == 6 ? kb.digit7Key : kb.digit8Key).wasPressedThisFrame && _camp.Buy(i)) _saveSoon = true;
                 }
-                else if (World.PendingEvent != null)
+                else if (_eventPrompt.Visible)
                 {
                     if (kb.digit1Key.wasPressedThisFrame) World.ChooseEvent(0);
                     else if (kb.digit2Key.wasPressedThisFrame) World.ChooseEvent(1);
@@ -780,8 +787,8 @@ namespace Lanternkeeper.View
             AfterInput:
             _debug.Render(Time.unscaledDeltaTime);
             _toasts.Render(Time.unscaledDeltaTime);
-            _gear.Render();
-            _character.Render();
+            _gear.Render(_character.Visible);
+            _character.Render(_gear.Visible);
             _camp.Render();
             _talents.Render();
             _codex.Render(Time.unscaledDeltaTime);
@@ -878,8 +885,7 @@ namespace Lanternkeeper.View
             {
                 _laidOutFor = half;
                 _hud.Layout(half.x, half.y, ui);
-                _minimap.Layout(half.x, half.y, ui);
-                _debug.SetScale(ui);
+
                 _menu.Layout(half.x, half.y, ui);
                 _cutIn.Layout(half.x, half.y, ui);
                 _fade.Layout(half.x, half.y, ui);

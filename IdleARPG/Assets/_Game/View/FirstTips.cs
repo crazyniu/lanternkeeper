@@ -13,7 +13,7 @@ namespace Lanternkeeper.View
     /// </summary>
     public sealed class FirstTips
     {
-        const float W = 600f, H = 24f, Show = 8f, Pause = 12f;
+        const float Show = 8f, Pause = 12f;
         const string Key = "first_tips_seen";
         readonly RectTransform _box;
         readonly Text _text;
@@ -25,18 +25,11 @@ namespace Lanternkeeper.View
         /// <summary>F2, the return summary and the class screen keep it hidden (the queue waits).</summary>
         public bool Hidden;
 
-        public FirstTips(UiKit ui)
+        public FirstTips(RectTransform progressPanel)
         {
-            _box = UiKit.Rect(ui.Root, "First Tips", 0f, 0f, W, H);
-            _box.anchorMin = _box.anchorMax = new Vector2(0.5f, 1f);
-            _box.pivot = new Vector2(0.5f, 1f);
-            _box.anchoredPosition = new Vector2(0f, -46f); // under the level, ETA and next-goal lines
-            var back = _box.gameObject.AddComponent<Image>();
-            back.color = new Color(0.03f, 0.05f, 0.09f, 0.92f);
-            back.raycastTarget = false;
-            UiKit.Fill(_box, "edge", 0f, 0f, 3f, H, new Color(0.45f, 0.7f, 1f));
-            UiKit.Label(_box, "?", 8f, 5f, 12f, 16f, 12, TextAnchor.UpperLeft, new Color(0.55f, 0.78f, 1f));
-            _text = UiKit.Label(_box, "", 22f, 5f, W - 30f, 16f, 12, TextAnchor.UpperLeft, new Color(0.86f, 0.92f, 1f));
+            _text = UiKit.Label(progressPanel, "", 0f, 0f, 0f, 0f, 15,
+                color: new Color(0.73f, 0.84f, 0.95f));
+            _box = _text.rectTransform;
             _group = _box.gameObject.AddComponent<CanvasGroup>();
             _group.blocksRaycasts = false;
             try
@@ -119,12 +112,8 @@ namespace Lanternkeeper.View
             _seen.Add(id);
             try { PlayerPrefs.SetString(Key, string.Join(",", _seen)); PlayerPrefs.Save(); } catch { }
             _text.text = text;
-            float w = Mathf.Min(900f, _text.preferredWidth + 34f);
-            _box.sizeDelta = new Vector2(w, H);
-            _text.rectTransform.sizeDelta = new Vector2(w - 30f, 16f);
             _left = Show;
             _alive = 0f;
-            _box.SetAsLastSibling(); // over an open window: a tip under the bag's edge was cut in half (loop 1)
         }
     }
 }

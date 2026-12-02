@@ -14,11 +14,12 @@ namespace Lanternkeeper.View
     /// </summary>
     public sealed class AugmentPanel
     {
-        const float CardW = 196f, CardH = 280f, Gap = 28f, Deal = 0.12f, Rise = 0.35f, FirstFlip = 0.8f, FlipStep = 0.5f, Flip = 0.26f, Suspense = 0.55f;
+        const float CardW = 266f, CardH = 326f, Gap = 22f, CardTop = 77f, Deal = 0.12f, Rise = 0.35f, FirstFlip = 0.8f, FlipStep = 0.5f, Flip = 0.26f, Suspense = 0.55f;
 
         sealed class Card
         {
             public RectTransform Root;
+            public CanvasGroup Group;
             public Image Rays, Glow, Back, Frame, Icon, Shade;
             public RectTransform Face;
             public Text Tier, Name, Body, Branch, Note;
@@ -42,7 +43,7 @@ namespace Lanternkeeper.View
         readonly Action<string> _sfx;
         readonly RectTransform _root, _row;
         readonly Image _veil, _flash;
-        readonly Text _title, _foot;
+        readonly Text _slot, _foot;
         readonly Button _reroll;
         readonly Card[] _cards = new Card[3];
         readonly Spark[] _sparks = new Spark[96];
@@ -68,16 +69,19 @@ namespace Lanternkeeper.View
             _root = UiKit.Rect(ui.Root, "Augment Panel", 0f, 0f, 0f, 0f);
             _root.anchorMin = Vector2.zero; _root.anchorMax = Vector2.one;
             _root.offsetMin = _root.offsetMax = Vector2.zero;
+            _root.pivot = new Vector2(0.5f, 0.5f);
             _veil = _root.gameObject.AddComponent<Image>();
-            _veil.color = new Color(0f, 0f, 0f, 0.6f);
+            _veil.color = new Color(0.025f, 0.023f, 0.025f, 0.87f);
             _veil.raycastTarget = true; // the world under the deal takes no clicks
 
             float rowW = 3 * CardW + 2 * Gap;
-            _row = UiKit.Centered(_root, "cards", rowW, CardH + 120f);
-            _title = UiKit.Label(_row, "", 0f, 0f, rowW, 24f, 18, TextAnchor.UpperCenter, UiKit.Gold, title: true);
-            for (int i = 0; i < 3; i++) _cards[i] = MakeCard(i, i * (CardW + Gap), 44f);
-            _foot = UiKit.Label(_row, "", 0f, CardH + 58f, rowW, 16f, 12, TextAnchor.UpperCenter, UiKit.Dim);
-            _reroll = ui.Button(_row, "다시 뽑기 (이 칸 1회)", rowW / 2f - 80f, CardH + 82f, 160f, 24f, Reroll);
+            _row = UiKit.Centered(_root, "cards", rowW, CardTop + CardH + 78f);
+            UiKit.Label(_row, "강화 선택", 0f, 5f, 250f, 46f, 31, TextAnchor.MiddleLeft, UiKit.Ink, title: true);
+            _slot = UiKit.Label(_row, "", 264f, 8f, rowW - 264f, 44f, 17, TextAnchor.MiddleRight, UiKit.Ink);
+            for (int i = 0; i < 3; i++) _cards[i] = MakeCard(i, i * (CardW + Gap), CardTop);
+            _foot = UiKit.Label(_row, "", 0f, CardTop + CardH + 19f, rowW - 252f, 38f, 17, TextAnchor.MiddleLeft, UiKit.Ink);
+            _reroll = ui.Button(_row, "다시 뽑기 · 1회", rowW - 192f, CardTop + CardH + 20f, 192f, 38f, Reroll);
+            _reroll.GetComponentInChildren<Text>().fontSize = 17;
 
             for (int i = 0; i < _sparks.Length; i++)
             {
@@ -101,12 +105,15 @@ namespace Lanternkeeper.View
             c.Rays.rectTransform.anchoredPosition = new Vector2(x + CardW / 2f, -(y + CardH / 2f));
             c.Glow = UiKit.Fill(_row, "halo", x - 40f, y - 40f, CardW + 80f, CardH + 80f, Color.clear);
             c.Glow.sprite = _glow;
+            c.Rays.transform.SetAsFirstSibling();
+            c.Glow.transform.SetAsFirstSibling();
 
             c.Root = UiKit.Rect(_row, "card " + index, x, y, CardW, CardH);
             c.Root.pivot = new Vector2(0.5f, 0.5f);
             c.Root.anchoredPosition = new Vector2(x + CardW / 2f, -(y + CardH / 2f));
+            c.Group = c.Root.gameObject.AddComponent<CanvasGroup>();
             var body = c.Root.gameObject.AddComponent<Image>();
-            body.color = new Color(0.05f, 0.045f, 0.06f, 1f);
+            body.color = new Color(0.09f, 0.085f, 0.08f);
             var b = c.Root.gameObject.AddComponent<Button>();
             b.transition = Selectable.Transition.None;
             int captured = index;
@@ -119,6 +126,7 @@ namespace Lanternkeeper.View
             c.Frame = UiKit.Fill(c.Root, "frame", 0f, 0f, CardW, CardH, Color.white);
             c.Frame.sprite = _ui.Catalog.Has("ui/ui2_cell") ? _ui.Catalog.Get("ui/ui2_cell") : null;
             c.Frame.type = Image.Type.Sliced;
+            c.Frame.fillCenter = false;
 
             // Back: a dark card with a lantern mark, glinting.
             c.Back = UiKit.Fill(c.Root, "back", 6f, 6f, CardW - 12f, CardH - 12f, new Color(0.16f, 0.09f, 0.07f, 1f));
@@ -127,13 +135,14 @@ namespace Lanternkeeper.View
             UiKit.Label(c.Back.transform, "증강", 0f, CardH / 2f + 22f, CardW - 12f, 20f, 14, TextAnchor.UpperCenter, new Color(1f, 0.75f, 0.45f, 0.7f), title: true);
 
             c.Face = UiKit.Rect(c.Root, "face", 0f, 0f, CardW, CardH);
-            c.Tier = UiKit.Label(c.Face, "", 0f, 12f, CardW, 16f, 12, TextAnchor.UpperCenter, UiKit.Dim, title: true);
-            c.Icon = UiKit.Fill(c.Face, "icon", CardW / 2f - 32f, 34f, 64f, 64f, Color.white);
+            c.Tier = UiKit.Label(c.Face, "", 18f, 12f, 106f, 25f, 17, TextAnchor.MiddleLeft, UiKit.Ink, title: true);
+            c.Branch = UiKit.Label(c.Face, "", 120f, 12f, CardW - 138f, 25f, 16, TextAnchor.MiddleRight, UiKit.Ink);
+            c.Icon = UiKit.Fill(c.Face, "icon", CardW / 2f - 32f, 47f, 64f, 64f, Color.white);
             c.Icon.preserveAspect = true;
-            c.Name = UiKit.Label(c.Face, "", 10f, 108f, CardW - 20f, 40f, 15, TextAnchor.UpperCenter, UiKit.Gold, title: true);
-            c.Body = UiKit.Label(c.Face, "", 14f, 150f, CardW - 28f, 64f, 12, TextAnchor.UpperCenter, UiKit.Ink);
-            c.Branch = UiKit.Label(c.Face, "", 10f, CardH - 52f, CardW - 20f, 14f, 11, TextAnchor.UpperCenter, UiKit.Dim);
-            c.Note = UiKit.Label(c.Face, "", 10f, CardH - 34f, CardW - 20f, 28f, 12, TextAnchor.UpperCenter, new Color(1f, 0.6f, 0.25f)); // a warning, at body size (UX plan B7)
+            c.Name = UiKit.Label(c.Face, "", 16f, 117f, CardW - 32f, 59f, 23, TextAnchor.MiddleCenter, UiKit.Gold, title: true);
+            UiKit.Fill(c.Face, "rule", 20f, 182f, CardW - 40f, 1f, UiKit.Line);
+            c.Body = UiKit.Label(c.Face, "", 20f, 196f, CardW - 40f, 62f, 19, TextAnchor.UpperLeft, UiKit.Ink);
+            c.Note = UiKit.Label(c.Face, "", 20f, 267f, CardW - 40f, 48f, 16, TextAnchor.MiddleLeft, new Color(1f, 0.78f, 0.52f));
             // A dark film over the card that steps back while another is under the pointer (fading it let the world show through).
             c.Shade = UiKit.Fill(c.Root, "shade", 0f, 0f, CardW, CardH, Color.clear);
             return c;
@@ -182,7 +191,9 @@ namespace Lanternkeeper.View
             _flashA = 0f;
             var w = _world;
             int slot = w.Hero.Augments.Count + 1;
-            _title.text = "증강 카드 · " + slot + "번째 칸 (3칸 중)" + (slot < 3 ? "  <color=#8a8178>다음 칸 Lv " + (slot == 1 ? 20 : 40) + "</color>" : "") + (w.Hero.Rebirths > 0 ? "  <color=#8a8178>(" + (w.Hero.Rebirths + 1) + "번째 삶)</color>" : "");
+            _slot.text = "강화 슬롯  " + slot + " / " + Augments.MaxSlots
+                + (slot < Augments.MaxSlots ? "     ·     다음 칸  Lv " + (slot == 1 ? 20 : 40) : "")
+                + (w.Hero.Rebirths > 0 ? "     ·     " + (w.Hero.Rebirths + 1) + "번째 삶" : "");
             // The rarest turns over last: the suspense of the deal.
             var order = new int[3] { 0, 1, 2 };
             Array.Sort(order, (a, b) =>
@@ -215,16 +226,16 @@ namespace Lanternkeeper.View
         {
             var a = c.Def;
             var col = TierColor(a.Tier, 0f);
-            c.Tier.text = "─ " + Augments.TierName(a.Tier) + " ─";
+            c.Tier.text = Augments.TierName(a.Tier);
             c.Tier.color = col;
             c.Name.text = a.Name;
             c.Name.color = col;
             c.Body.text = a.Text;
             string icon = IconFor(a);
             c.Icon.sprite = _ui.Catalog.Has(icon) ? _ui.Catalog.Get(icon) : _ui.Catalog.Get("icon/item_amulet");
-            c.Branch.text = a.Branch >= 0 ? "갈래 · " + Talents.BranchName(_world.Hero.ClassId, a.Branch) : "공용";
+            c.Branch.text = a.Branch >= 0 ? Talents.BranchName(_world.Hero.ClassId, a.Branch) : "공용";
             bool turns = a.Branch >= 0 && a.Branch != _world.BranchInUse() && _world.Hero.AugSwitchSets && _world.Hero.TreeAuto;
-            c.Note.text = turns ? "고르면 지금 스킬 4개가 「" + Talents.BranchName(_world.Hero.ClassId, a.Branch) + "」 세트로 바뀝니다" : "";
+            c.Note.text = turns ? "스킬 4개 교체  →  " + Talents.BranchName(_world.Hero.ClassId, a.Branch) : "";
         }
 
         string IconFor(AugmentDef a)
@@ -266,14 +277,14 @@ namespace Lanternkeeper.View
                 // Deal: up from below, one after another.
                 float p = Mathf.Clamp01((_t - i * Deal) / Rise);
                 float ease = 1f - (1f - p) * (1f - p) * (1f - p);
-                float baseY = -(44f + CardH / 2f);
+                float baseY = -(CardTop + CardH / 2f);
                 var pos = c.Root.anchoredPosition;
                 pos.y = baseY - (1f - ease) * 420f;
                 // Prism suspense: the card trembles before it turns.
                 float shake = 0f;
                 if (c.Def.Tier == AugTier.Prism && !c.Revealed && _t > c.FlipAt - Suspense) shake = Mathf.Sin(now * 70f) * 3.5f;
                 pos.x = i * (CardW + Gap) + CardW / 2f + shake;
-                pos.y += hov * 14f; // the card under the pointer rises
+                pos.y += hov * 8f; // the card under the pointer rises
                 c.Root.anchoredPosition = pos;
 
                 // Turn over: the card narrows to an edge, then opens on its face.
@@ -283,8 +294,8 @@ namespace Lanternkeeper.View
                 if (face && !c.Revealed) Reveal(c);
                 if (!c.Revealed) allUp = false;
                 c.Pop = Mathf.Max(0f, c.Pop - dt * 3f);
-                float scale = (1f + c.Pop * 0.18f) * (1f + 0.07f * hov);
-                if (_picked >= 0) scale *= i == _picked ? 1f + 0.15f * Mathf.Clamp01((now - _pickedAt) * 4f) : 1f;
+                float scale = (1f + c.Pop * 0.09f) * (1f + 0.035f * hov);
+                if (_picked >= 0) scale *= i == _picked ? 1f + 0.07f * Mathf.Clamp01((now - _pickedAt) * 4f) : 1f;
                 c.Root.localScale = new Vector3(sx * scale, scale, 1f);
                 c.Back.gameObject.SetActive(!face);
                 c.Face.gameObject.SetActive(face);
@@ -292,11 +303,11 @@ namespace Lanternkeeper.View
                 var col = TierColor(c.Def.Tier, now);
                 float fade = _picked >= 0 && i != _picked ? Mathf.Clamp01(1f - (now - _pickedAt) * 3f) : 1f;
                 var lit2 = Color.Lerp(col, Color.white, 0.35f * hov);
-                c.Frame.color = face ? new Color(lit2.r, lit2.g, lit2.b, fade) : new Color(0.7f, 0.5f, 0.3f, fade);
+                c.Frame.color = face ? new Color(lit2.r, lit2.g, lit2.b, 1f) : new Color(0.7f, 0.5f, 0.3f);
                 if (c.Def.Tier == AugTier.Prism && face) c.Name.color = col;
                 // While one card is under the pointer the others step back.
-                float dim = anyOver && !c.Over && _picked < 0 ? 0.62f : 1f;
-                SetAlpha(c, fade);
+                float dim = anyOver && !c.Over && _picked < 0 ? 0.85f : 1f;
+                c.Group.alpha = fade;
                 c.Shade.color = new Color(0.02f, 0.015f, 0.02f, (1f - dim) * 1.3f * fade);
 
                 // Light: rays turn slowly (fast for prism), the halo breathes; only once the face is up.
@@ -326,25 +337,14 @@ namespace Lanternkeeper.View
             // Buttons and the line under the cards.
             _reroll.gameObject.SetActive(allUp && _picked < 0 && !_world.Hero.AugRerolled);
             if (_picked >= 0) _foot.text = "";
-            else if (!allUp) _foot.text = "카드를 여는 중…";
+            else if (!allUp) _foot.text = "";
             else
             {
                 int left = Mathf.Max(0, Mathf.CeilToInt((float)(Augments.AutoPickSeconds - (_world.Time - _world.Hero.AugOfferAt))));
-                _foot.text = SimWorld.AugmentWaitsForPlayer(_world.Hero) ? "카드를 눌러 선택  ·  영구 강화입니다. 천천히 고르세요"
-                    : "카드를 눌러 선택  ·  " + left + "초 뒤 자동 선택";
+                _foot.text = SimWorld.AugmentWaitsForPlayer(_world.Hero) ? "선택한 강화는 다음 환생까지 유지됩니다."
+                    : "선택한 강화는 다음 환생까지 유지됩니다.   " + left + "초 뒤 자동 선택";
             }
             if (_picked >= 0 && now - _pickedAt > 1.1f) _root.gameObject.SetActive(false);
-        }
-
-        static void SetAlpha(Card c, float a)
-        {
-            foreach (var g in c.Root.GetComponentsInChildren<Graphic>(true))
-            {
-                if (g == c.Frame) continue;
-                var col = g.color;
-                col.a = a;
-                g.color = col;
-            }
         }
 
         void Reveal(Card c)

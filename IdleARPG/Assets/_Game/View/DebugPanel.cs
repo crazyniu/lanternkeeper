@@ -1,5 +1,6 @@
 using Lanternkeeper.Sim;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace Lanternkeeper.View
 {
@@ -9,8 +10,8 @@ namespace Lanternkeeper.View
     /// </summary>
     public sealed class DebugPanel
     {
-        readonly Transform _root;
-        readonly TextMesh _text;
+        readonly RectTransform _root;
+        readonly Text _text, _state;
         readonly SimWorld _world;
         float _fps, _refresh;
         public bool Visible { get; private set; }
@@ -20,48 +21,33 @@ namespace Lanternkeeper.View
         /// <summary>Test builds only: its shortcuts grant levels and legendaries into the save. Off before release.</summary>
         public static bool Enabled => Application.isEditor || Debug.isDebugBuild;
 
-        public DebugPanel(Transform camera, SimWorld world, SpriteCatalog catalog, Material material)
+        public DebugPanel(UiKit ui, SimWorld world)
         {
             _world = world;
-            _root = new GameObject("Debug Panel").transform;
-            _root.SetParent(camera, false);
-            _root.localPosition = new Vector3(-Diorama.HalfWidth * 0.55f, Diorama.HalfHeight * 0.1f, 8.3f);
-
-            var back = new GameObject("back").AddComponent<SpriteRenderer>();
-            back.transform.SetParent(_root, false);
-            back.sharedMaterial = material;
-            back.sprite = catalog.Get("ui/dot");
-            back.transform.localScale = new Vector3(Diorama.HalfWidth * 0.82f / 0.03125f, Diorama.HalfHeight * 0.72f / 0.03125f, 1f);
-            back.transform.localPosition = new Vector3(0f, Diorama.HalfHeight * 0.24f, 0f); // fits the eleven lines
-            back.color = new Color(0.04f, 0.05f, 0.06f, 0.9f);
-            back.sortingOrder = 32600;
-            UiFrame.Apply(back, catalog);
-
-            var font = UiFont.Body;
-            var go = new GameObject("text");
-            go.transform.SetParent(_root, false);
-            go.transform.localPosition = new Vector3(-Diorama.HalfWidth * 0.38f, Diorama.HalfHeight * 0.55f, 0f);
-            _text = go.AddComponent<TextMesh>();
-            _text.font = font;
-            _text.fontSize = 48;
-            _text.characterSize = 0.026f;
-            _text.lineSpacing = 1.15f;
-            _text.anchor = TextAnchor.UpperLeft;
-            _text.richText = true;
-            _text.color = new Color(0.85f, 0.92f, 0.95f);
-            var mr = go.GetComponent<MeshRenderer>();
-            mr.sharedMaterial = font.material;
-            mr.sortingOrder = 32610;
+            _root = ui.Window("Debug Panel", 850f, 356f, "테스트 패널", Toggle, out _);
+            _state = UiKit.Label(_root, "", 20f, 48f, 806f, 26f, 16, color: UiKit.Gold);
+            UiKit.Fill(_root, "divider", 430f, 90f, 1f, 238f, UiKit.Line);
+            _text = UiKit.Label(_root, "", 20f, 90f, 392f, 246f, 17);
+            _text.lineSpacing = 1.45f;
+            var keys = UiKit.Label(_root,
+                "<color=#ffd38a>[1]~[6]</color>  막 I~VI 처음으로\n" +
+                "<color=#ffd38a>[0]</color>  이 막의 보스 층으로\n" +
+                "<color=#ffd38a>[7]</color>  레벨 +5\n" +
+                "<color=#ffd38a>[8]</color>  전설 장비 3개\n" +
+                "<color=#ffd38a>[9]</color>  고리 스킬 숙련 +5\n" +
+                "<color=#ffd38a>[P]</color>  후반 미리보기 (저장 안 함, 다시 켜면 원래대로)",
+                452f, 90f, 378f, 246f, 17);
+            keys.lineSpacing = 1.35f;
             Show(false);
         }
 
-        public void SetScale(float scale) => _root.localScale = Vector3.one * scale;
         public void Toggle() => Show(!Visible);
 
         public void Show(bool v)
         {
             Visible = v;
             _root.gameObject.SetActive(v);
+            if (v) _root.SetAsLastSibling();
             _refresh = 0f;
         }
 
@@ -104,9 +90,7 @@ namespace Lanternkeeper.View
             int alive = 0;
             foreach (var e in _world.Enemies) if (e.Alive) alive++;
             var sb = new System.Text.StringBuilder();
-            sb.Append("<b>테스트 패널</b>  ").Append(Previewing
-                ? "<color=#ffd38a>후반 미리보기 중 · 저장하지 않음</color>\n\n"
-                : "<color=#8a8178>F1 닫기 · 바꾼 것은 세이브에 남습니다</color>\n\n");
+            _state.text = Previewing ? "후반 미리보기 중 · 저장하지 않음" : "F1 닫기 · 바꾼 것은 세이브에 남습니다";
             sb.Append("막 ").Append(_world.ActNow.Numeral).Append(' ').Append(_world.ActNow.Name).Append("   층 ").Append(_world.FloorIndex)
               .Append("   지역 Lv").Append(_world.AreaLevel).Append('\n');
             sb.Append("살아 있는 적 ").Append(alive).Append("   분당 처치 ").Append(_world.KillsPerMinute.ToString("0"))
@@ -115,13 +99,7 @@ namespace Lanternkeeper.View
               .Append("   FPS ").Append(_fps.ToString("0")).Append('\n');
             sb.Append("범위 +").Append((h.Derived.AreaPct * 100f).ToString("0")).Append("%   사거리 +").Append((h.Derived.RangePct * 100f).ToString("0"))
               .Append("%   분신 +").Append(h.Derived.Projectiles).Append("   심지 ").Append(h.WickLevel).Append("\n\n");
-            sb.Append("<color=#ffd38a>[1]~[6]</color>  막 I~VI 처음으로\n");
-            sb.Append("<color=#ffd38a>[0]</color>  이 막의 보스 층으로\n");
-            sb.Append("<color=#ffd38a>[7]</color>  레벨 +5\n");
-            sb.Append("<color=#ffd38a>[8]</color>  전설 장비 3개\n");
-            sb.Append("<color=#ffd38a>[9]</color>  고리 스킬 숙련 +5\n");
-            sb.Append("<color=#ffd38a>[P]</color>  후반 미리보기 (저장 안 함, 다시 켜면 원래대로)");
-            _text.SetLocalizedText(sb.ToString());
+            _text.text = sb.ToString();
         }
     }
 }

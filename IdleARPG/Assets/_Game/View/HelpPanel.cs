@@ -15,18 +15,13 @@ namespace Lanternkeeper.View
     {
         public bool Visible { get; private set; }
 
-        const float W = 920f, H = 520f;
+        const float W = 940f, H = 544f;
         readonly UiKit _ui;
         readonly RectTransform _win;
-        readonly Text _left, _right, _pageLabel;
-        readonly Button[] _tabs = new Button[3];
-        readonly Button _prev, _next;
-        int _tab, _page, _section;
-        const int TermsPerPage = 14;
-        readonly Image _rule;
-        readonly Text _body;
-        readonly string[] _sections;
-        readonly System.Collections.Generic.List<Button> _sectionButtons = new System.Collections.Generic.List<Button>();
+        readonly ScrollRect _index, _reading;
+        readonly Text[] _tabs = new Text[3];
+        int _tab, _section;
+        readonly string[][] _chapters;
 
         const string Keys =
             "<color=#ffd38a>전투·진행</color>\n" +
@@ -65,80 +60,73 @@ namespace Lanternkeeper.View
             _ui = ui;
             _win = ui.Window("Help Panel", W, H, "도움말", Toggle, out _, "ui/ui2_window_iron");
             string[] names = { "게임 방법", "용어집", "조작" };
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < names.Length; i++)
             {
-                int t = i;
-                _tabs[i] = ui.Button(_win, names[i], 20f + i * 150f, 34f, 140f, 22f, () => { _tab = t; _page = 0; Rebuild(); });
+                int tab = i;
+                _tabs[i] = ui.Button(_win, names[i], 18f + i * 138f, 48f, 132f, 34f,
+                    () => { _tab = tab; _section = 0; BuildIndex(); }).GetComponentInChildren<Text>();
             }
-            _left = UiKit.Label(_win, "", 20f, 70f, W / 2f - 30f, H - 110f, 12, TextAnchor.UpperLeft, UiKit.Ink);
-            _right = UiKit.Label(_win, "", W / 2f + 10f, 70f, W / 2f - 30f, H - 110f, 12, TextAnchor.UpperLeft, UiKit.Ink);
-            _left.lineSpacing = _right.lineSpacing = 1.2f;
-            _rule = UiKit.Fill(_win, "rule", W / 2f - 1f, 72f, 1f, H - 120f, UiKit.Line);
-            // 게임 방법 as a list and one page (critique 6 #10: two dense columns): the sections down the left, the one
-            // picked on the right in larger type.
-            var all = HowLeft() + "\n\n" + HowRight();
-            _sections = all.Split(new[] { "<color=#ffd38a>" }, StringSplitOptions.RemoveEmptyEntries);
-            for (int i = 0; i < _sections.Length; i++)
-            {
-                int idx = i;
-                string head = _sections[i].Substring(0, Math.Max(0, _sections[i].IndexOf("</color>", StringComparison.Ordinal)));
-                var b = ui.Button(_win, head, 20f, 74f + i * 34f, 250f, 28f, () => { _section = idx; Rebuild(); });
-                var bt = b.GetComponentInChildren<Text>();
-                bt.alignment = TextAnchor.MiddleLeft;
-                bt.rectTransform.offsetMin = new Vector2(12f, bt.rectTransform.offsetMin.y);
-                _sectionButtons.Add(b);
-            }
-            _body = UiKit.Label(_win, "", 300f, 78f, W - 330f, H - 120f, 14, TextAnchor.UpperLeft, UiKit.Ink);
-            _body.lineSpacing = 1.35f;
-            _prev = ui.Button(_win, "◀ 이전", W - 300f, H - 34f, 90f, 20f, () => { _page--; Rebuild(); });
-            _next = ui.Button(_win, "다음 ▶", W - 110f, H - 34f, 90f, 20f, () => { _page++; Rebuild(); });
-            _pageLabel = UiKit.Label(_win, "", W - 205f, H - 31f, 90f, 16f, 12, TextAnchor.UpperCenter, UiKit.Dim);
-            Rebuild();
+            _index = UiKit.ReadingColumn(_win, "Topics", 18f, 98f, 238f, H - 116f);
+            UiKit.Fill(_win, "column rule", 270f, 96f, 1f, H - 116f, UiKit.Line);
+            _reading = UiKit.ReadingColumn(_win, "Article", 288f, 98f, W - 312f, H - 116f, 8);
+            _chapters = new[] { Chapters(HowLeft() + "\n\n" + HowRight()), null, Chapters(Keys + "\n\n" + Keys2) };
             Show(false);
         }
 
+        static string[] Chapters(string text) => text.Split(new[] { "<color=#ffd38a>" }, StringSplitOptions.RemoveEmptyEntries);
         public void Toggle() => Show(!Visible);
 
         public void Show(bool v)
         {
             Visible = v;
             _win.gameObject.SetActive(v);
-            if (v) { _win.SetAsLastSibling(); Rebuild(); }
+            if (v) { _win.SetAsLastSibling(); BuildIndex(); }
         }
 
-        void Rebuild()
+        static void Clear(ScrollRect list)
         {
-            for (int i = 0; i < 3; i++)
+            foreach (Transform row in list.content) { row.gameObject.SetActive(false); UnityEngine.Object.Destroy(row.gameObject); }
+            list.StopMovement();
+            list.content.anchoredPosition = Vector2.zero;
+        }
+
+        (string title, string body) Article(int index)
+        {
+            if (_tab == 1) return GameText.Glossary[index];
+            string section = _chapters[_tab][index];
+            int cut = section.IndexOf("</color>", StringComparison.Ordinal);
+            return (section.Substring(0, cut), section.Substring(cut + 8).Trim());
+        }
+
+        void BuildIndex()
+        {
+            Clear(_index);
+            int count = _tab == 1 ? GameText.Glossary.Length : _chapters[_tab].Length;
+            for (int i = 0; i < _tabs.Length; i++) _tabs[i].color = i == _tab ? UiKit.Gold : UiKit.Ink;
+            for (int i = 0; i < count; i++)
             {
-                var label = _tabs[i].GetComponentInChildren<Text>();
-                if (label != null) label.color = i == _tab ? UiKit.Gold : UiKit.Dim;
+                int index = i;
+                var button = _ui.Button(_index.content, Article(i).title, 0f, 0f, 238f, 37f,
+                    () => { _section = index; Read(); });
+                button.gameObject.AddComponent<LayoutElement>().preferredHeight = 37f;
+                var label = button.GetComponentInChildren<Text>();
+                label.rectTransform.offsetMin = new Vector2(10f, label.rectTransform.offsetMin.y);
+                label.alignment = TextAnchor.MiddleLeft;
             }
-            bool paged = _tab == 1;
-            int pages = paged ? (GameText.Glossary.Length + TermsPerPage - 1) / TermsPerPage : 1;
-            _page = Mathf.Clamp(_page, 0, pages - 1);
-            _prev.gameObject.SetActive(paged);
-            _next.gameObject.SetActive(paged);
-            _pageLabel.text = paged ? (_page + 1) + " / " + pages : "";
-            bool how = _tab == 0;
-            _left.gameObject.SetActive(!how);
-            _right.gameObject.SetActive(!how);
-            _rule.gameObject.SetActive(!how);
-            _body.gameObject.SetActive(how);
-            for (int i = 0; i < _sectionButtons.Count; i++)
-            {
-                _sectionButtons[i].gameObject.SetActive(how);
-                _sectionButtons[i].GetComponentInChildren<Text>().color = i == _section ? UiKit.Gold : UiKit.Dim;
-            }
-            switch (_tab)
-            {
-                case 0:
-                    var sec = _sections[Mathf.Clamp(_section, 0, _sections.Length - 1)];
-                    int cut = sec.IndexOf("</color>", StringComparison.Ordinal);
-                    _body.text = "<color=#ffd38a>" + sec.Substring(0, cut) + "</color>\n\n" + sec.Substring(cut + 8).Trim();
-                    break;
-                case 1: Glossary(); break;
-                default: _left.text = Keys; _right.text = Keys2 + "\n\n<color=#8a8178>H   도움말 닫기</color>"; break;
-            }
+            Read();
+        }
+
+        void Read()
+        {
+            Clear(_reading);
+            foreach (Transform row in _index.content)
+                if (row.gameObject.activeSelf) row.GetComponentInChildren<Text>().color = UiKit.Ink;
+            var active = _index.content.GetComponentsInChildren<Button>();
+            active[_section].GetComponentInChildren<Text>().color = UiKit.Gold;
+            var article = Article(_section);
+            UiKit.Label(_reading.content, article.title, 0f, 0f, 0f, 0f, 23, color: UiKit.Gold, title: true);
+            var body = UiKit.Label(_reading.content, article.body, 0f, 0f, 0f, 0f, 18);
+            body.lineSpacing = 1.3f;
         }
 
         static string HowLeft()
@@ -179,19 +167,5 @@ namespace Lanternkeeper.View
             return sb.ToString();
         }
 
-        void Glossary()
-        {
-            var l = new StringBuilder();
-            var r = new StringBuilder();
-            int from = _page * TermsPerPage, to = Mathf.Min(GameText.Glossary.Length, from + TermsPerPage);
-            for (int i = from; i < to; i++)
-            {
-                var (term, meaning) = GameText.Glossary[i];
-                var sb = i - from < TermsPerPage / 2 ? l : r;
-                sb.Append("<color=#cfe6ff>").Append(term).Append("</color>  ").Append(meaning).Append("\n\n");
-            }
-            _left.text = l.ToString().TrimEnd('\n');
-            _right.text = r.ToString().TrimEnd('\n');
-        }
     }
 }

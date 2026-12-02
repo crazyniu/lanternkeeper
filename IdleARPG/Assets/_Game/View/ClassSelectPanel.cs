@@ -5,46 +5,40 @@ using UnityEngine.UI;
 
 namespace Lanternkeeper.View
 {
-    /// <summary>
-    /// 캐릭터 선택 (GDD §7.1: 4 classes, each its own character and save): at first launch, and any time from 설정 →
-    /// 캐릭터 선택, like a Diablo character screen. Four cards — the bust at 2× in a pool of lantern light, name, role,
-    /// the character's level and place (or 새 캐릭터); hover lifts a card, a click or 1–4 chooses.
-    /// </summary>
+    /// <summary>Four independent character saves, with the selected hunter's equipment and skills beside the roster.</summary>
     public sealed class ClassSelectPanel
     {
-        const float CardW = 196f, CardH = 424f, Gap = 16f;
+        const float Width = 948f, Height = 522f, RosterWidth = 268f, DetailX = 290f, DetailWidth = Width - DetailX;
+        readonly UiKit _ui;
         readonly RectTransform _root;
-        readonly Image[] _glow = new Image[4];
         readonly Text[] _status = new Text[4];
+        readonly Image[] _selection = new Image[4], _skillIcons = new Image[3];
+        readonly Text[] _skills = new Text[3];
+        readonly Text _name, _role, _gear, _style, _enterLabel;
+        readonly Image _portrait, _light;
         readonly GameObject _back;
+        readonly bool[] _saved = new bool[4];
+        int _selected;
         public bool Visible { get; private set; }
-        readonly Text _intro;
-        const string IntroHint = "<color=#8a8178>카드에 마우스를 올리면 직업 소개가 나옵니다.</color>";
-        /// <summary>Opened from the game (not the first launch): Esc or 돌아가기 closes it.</summary>
         public bool Closable { get; private set; }
         public Action<string> OnPick;
 
-        static readonly (string id, string portrait, string role, string axis)[] Classes =
+        static readonly (string id, string portrait, string role, string equipment, string style, string[] skills, Color light)[] Classes =
         {
-            ("ashknight",  "portrait/ember_knight_B_lantern",      "전사 — 대검을 들고 적진 한가운데로",         "휠윈드 · 잿불 베기 · 잿더미 도약"),
-            ("oathknight", "portrait/oath_knight_E_unveiled", "성기사 — 방패와 신성한 번개로 버틴다",             "축복의 망치 · 열성 · 천벌"),
-            ("windhunter", "portrait/wind_hunter_A_hooded_ranger",  "궁수 — 거리를 두고 화살을 퍼붓는다",         "속사 · 갈래 화살 · 화살비"),
-            ("starseer",   "portrait/star_seer_A_astrologer",       "마법사 — 잿불·서리·전격을 다룬다",          "화염구 · 얼음 화살 · 연쇄 번개"),
+            ("ashknight", "portrait/ember_knight_B_lantern", "근접 · 대검 전사", "대검 · 판금",
+                "휠윈드로 적진을 휩쓸고, 열기 흡수로 생명력을 되찾습니다. 처음 사냥하는 등불지기에게 어울립니다.",
+                new[] { "ember_whirl", "ember_slash", "ash_leap" }, new Color(0.84f, 0.40f, 0.19f)),
+            ("oathknight", "portrait/oath_knight_E_unveiled", "근접 · 성기사", "철퇴 · 판금",
+                "방패 강타로 서리 낙인을 남긴 뒤 심판으로 과부하를 터뜨립니다. 방패를 앞세워 적 무리 속을 버팁니다.",
+                new[] { "blessed_hammer", "zeal", "heaven_spears" }, new Color(0.89f, 0.71f, 0.38f)),
+            ("windhunter", "portrait/wind_hunter_A_hooded_ranger", "원거리 · 궁수", "활 · 가죽",
+                "갈래 화살과 속사로 멀리서 적을 몰아칩니다. 적이 다가오면 구르기 사격으로 거리를 다시 벌립니다.",
+                new[] { "gale_volley", "chain_arrow", "arrow_rain" }, new Color(0.39f, 0.66f, 0.50f)),
+            ("starseer", "portrait/star_seer_A_astrologer", "원거리 · 마법사", "지팡이 · 로브",
+                "화염구로 태우고, 얼음 화살로 얼리고, 연쇄 번개로 감전시킵니다. 한 원소에 집중해 그 힘을 키워 보세요.",
+                new[] { "fireball", "ice_bolt", "chain_lightning" }, new Color(0.53f, 0.53f, 0.89f)),
         };
 
-        /// <summary>무기 · 갑옷 · 자원 per class: base weapon and armor kinds from ItemData, resource names from the GameText glossary.</summary>
-        static string Gear(string id)
-        {
-            switch (id)
-            {
-                case "oathknight": return "철퇴 · 판금 · 자원 " + ResourceOf(id);
-                case "windhunter": return "활 · 가죽 · 자원 " + ResourceOf(id);
-                case "starseer": return "지팡이 · 로브 · 자원 " + ResourceOf(id);
-                default: return "대검 · 판금 · 자원 " + ResourceOf(id);
-            }
-        }
-
-        /// <summary>The class resource's name, as the card and the HUD's thin bar both say it (loop 4).</summary>
         public static string ResourceOf(string id)
         {
             switch (id)
@@ -58,66 +52,102 @@ namespace Lanternkeeper.View
 
         public ClassSelectPanel(UiKit ui)
         {
-            // Full-screen: a dark veil over the waiting world, the cards in the middle.
+            _ui = ui;
             _root = UiKit.Rect(ui.Root, "Class Select", 0f, 0f, 0f, 0f);
-            _root.anchorMin = Vector2.zero; _root.anchorMax = Vector2.one;
+            _root.anchorMin = Vector2.zero;
+            _root.anchorMax = Vector2.one;
             _root.offsetMin = _root.offsetMax = Vector2.zero;
             var veil = _root.gameObject.AddComponent<Image>();
-            veil.color = new Color(0.01f, 0.008f, 0.012f, 0.95f);
-            var box = UiKit.Centered(_root, "cards", 4 * CardW + 3 * Gap, CardH + 170f);
-            ui.Button(box, "한국어 / 中文", box.sizeDelta.x - 110f, 0f, 110f, 22f, GameLanguage.Toggle);
-            UiKit.Label(box, "직업 선택", 0f, 0f, box.sizeDelta.x, 22f, 16, TextAnchor.UpperCenter, UiKit.Gold, title: true);
-            UiKit.Label(box, "클릭하거나 1~4로 선택하세요. 직업마다 캐릭터가 개별 저장되며, 설정(Esc)에서 언제든 변경할 수 있습니다.",
-                0f, 28f, box.sizeDelta.x, 14f, 12, TextAnchor.UpperCenter, UiKit.Dim);
+            veil.color = new Color(0.024f, 0.024f, 0.025f, 0.98f);
+            var page = UiKit.Centered(_root, "Roster", Width, Height);
+            UiKit.Label(page, "캐릭터 선택", 0f, 4f, 380f, 45f, 32, TextAnchor.MiddleLeft, UiKit.Ink, title: true);
+            UiKit.Label(page, "직업마다 진행 상황이 따로 저장됩니다.", 0f, 51f, 470f, 27f, 17, color: UiKit.Ink);
+            ui.Button(page, "한국어 / 中文", Width - 136f, 11f, 136f, 36f, GameLanguage.Toggle).GetComponentInChildren<Text>().fontSize = 17;
+
+            const float listTop = 93f, rowH = 81f, gap = 9f;
             for (int i = 0; i < Classes.Length; i++)
             {
                 int index = i;
-                var (id, portrait, role, axis) = Classes[i];
-                float x = i * (CardW + Gap), y = 60f;
-                var card = UiKit.Fill(box, "card", x, y, CardW, CardH, new Color(0.075f, 0.068f, 0.062f, 0.96f));
-                card.raycastTarget = true;
-                var frame = ui.Sprite(card.transform, "ui/ui2_window_iron", -4f, -4f, CardW + 8f, CardH + 8f, sliced: true);
-                frame.preserveAspect = false;
-                _glow[i] = UiKit.Fill(card.transform, "light", CardW / 2f - 100f, 10f, 200f, 170f, new Color(1f, 0.72f, 0.4f, 0.2f));
-                _glow[i].sprite = UiKit.Glow(ui, 64);
-                if (ui.Catalog.Has(portrait)) ui.Sprite(card.transform, portrait, CardW / 2f - 64f, 30f, 128f, 128f); // 64 px bust at 2×
-                UiKit.Label(card.transform, "<color=#8a8178>" + (i + 1) + "</color>  " + SkillBook.ClassName(id), 0f, 172f, CardW, 18f, 16, TextAnchor.UpperCenter, new Color(0.95f, 0.88f, 0.75f), title: true);
-                UiKit.Fill(card.transform, "rule", 24f, 198f, CardW - 48f, 1f, UiKit.Line);
-                UiKit.Label(card.transform, role.Replace(" — ", "\n"), 12f, 206f, CardW - 24f, 40f, 12, TextAnchor.UpperCenter, new Color(0.82f, 0.76f, 0.68f));
-                // UX loop 2 #16: what the class wields and spends, then its three signature skills under a header.
-                UiKit.Label(card.transform, Gear(id), 8f, 250f, CardW - 16f, 14f, 12, TextAnchor.UpperCenter, new Color(0.78f, 0.75f, 0.66f));
-                UiKit.Label(card.transform, "대표 스킬", 8f, 270f, CardW - 16f, 14f, 12, TextAnchor.UpperCenter, UiKit.Dim);
-                UiKit.Label(card.transform, axis.Replace(" · ", "\n"), 12f, 285f, CardW - 24f, 52f, 12, TextAnchor.UpperCenter, new Color(0.6f, 0.75f, 0.9f));
-                UiKit.Fill(card.transform, "rule", 24f, 342f, CardW - 48f, 1f, UiKit.Line);
-                _status[i] = UiKit.Label(card.transform, "새 캐릭터", 0f, 349f, CardW, 14f, 12, TextAnchor.UpperCenter, UiKit.Gold);
-                // UX plan F1: melee or ranged at a glance, and the forgiving class marked for a first character.
-                bool melee = HeroStats.IsMeleeClass(id);
-                UiKit.Label(card.transform, melee ? "근접" : "원거리", 14f, 12f, 60f, 14f, 12, TextAnchor.UpperLeft, melee ? new Color(1f, 0.6f, 0.4f) : new Color(0.55f, 0.8f, 1f));
-                // Both knights share the melee guard in the sim; the first-timer pick is the 잿불기사 for its self-heal (열기 흡수).
-                if (id == "ashknight") UiKit.Label(card.transform, "처음이면 추천\n열기 흡수로 회복해 잘 안 죽음", 10f, 372f, CardW - 20f, 44f, 12, TextAnchor.UpperCenter, new Color(0.62f, 0.86f, 0.55f));
-                var p = card.gameObject.AddComponent<UiPointer>();
-                p.Enter = () => { _glow[index].color = new Color(1f, 0.78f, 0.45f, 0.45f); _intro.text = "<color=#ffcf5a>" + SkillBook.ClassName(id) + "</color>  " + GameText.ClassIntro(id); };
-                p.Exit = () => { _glow[index].color = new Color(1f, 0.72f, 0.4f, 0.2f); _intro.text = IntroHint; };
-                p.LeftClick = () => OnPick?.Invoke(id);
+                var c = Classes[i];
+                var row = UiKit.Fill(page, c.id, 0f, listTop + i * (rowH + gap), RosterWidth, rowH, Color.white);
+                row.raycastTarget = true;
+                var button = row.gameObject.AddComponent<Button>();
+                button.targetGraphic = row;
+                var colors = button.colors;
+                colors.normalColor = new Color(0.10f, 0.095f, 0.088f);
+                colors.highlightedColor = colors.selectedColor = new Color(0.19f, 0.17f, 0.135f);
+                colors.pressedColor = new Color(0.26f, 0.22f, 0.17f);
+                button.colors = colors;
+                button.onClick.AddListener(() => { UiKit.Clicked?.Invoke(); Select(index); });
+                _selection[i] = UiKit.Fill(row.transform, "selected", 0f, 0f, 4f, rowH, UiKit.Gold);
+                ui.Sprite(row.transform, c.portrait, 12f, 9f, 64f, 64f);
+                UiKit.Label(row.transform, SkillBook.ClassName(c.id), 87f, 9f, 170f, 32f, 22, TextAnchor.MiddleLeft, UiKit.Ink, title: true);
+                _status[i] = UiKit.Label(row.transform, "", 87f, 43f, 175f, 32f, 15, TextAnchor.MiddleLeft, UiKit.Ink);
             }
-            // The class's own introduction (GameText): how it plays, a first combo to try, what to look for on items.
-            _intro = UiKit.Label(box, IntroHint, 0f, 60f + CardH + 14f, box.sizeDelta.x, 46f, 12, TextAnchor.UpperCenter, new Color(0.86f, 0.82f, 0.75f));
-            _back = ui.Button(box, "돌아가기 (Esc)", box.sizeDelta.x / 2f - 70f, 60f + CardH + 70f, 140f, 22f, () => Show(false)).gameObject;
+
+            var detail = UiKit.Fill(page, "Class details", DetailX, listTop, DetailWidth, 351f, new Color(0.075f, 0.073f, 0.070f));
+            var frame = ui.Sprite(detail.transform, "ui/ui2_window_iron", -3f, -3f, DetailWidth + 6f, 357f, sliced: true);
+            frame.fillCenter = false;
+            _light = UiKit.Fill(detail.transform, "portrait light", 7f, 0f, 196f, 192f, Color.white);
+            _light.sprite = UiKit.Glow(ui, 64);
+            _portrait = ui.Sprite(detail.transform, Classes[0].portrait, 21f, 16f, 160f, 160f);
+            _role = UiKit.Label(detail.transform, "", 206f, 22f, 423f, 24f, 17, TextAnchor.MiddleLeft, UiKit.Gold);
+            _name = UiKit.Label(detail.transform, "", 204f, 51f, 425f, 52f, 34, TextAnchor.MiddleLeft, UiKit.Ink, title: true);
+            _gear = UiKit.Label(detail.transform, "", 206f, 110f, 424f, 55f, 19, TextAnchor.UpperLeft, UiKit.Ink);
+            UiKit.Fill(detail.transform, "rule", 23f, 183f, DetailWidth - 46f, 1f, UiKit.Line);
+            UiKit.Label(detail.transform, "대표 스킬", 24f, 193f, 220f, 25f, 17, TextAnchor.MiddleLeft, UiKit.Gold);
+            for (int i = 0; i < _skills.Length; i++)
+            {
+                float x = 24f + i * 206f;
+                var cell = ui.Sprite(detail.transform, "ui/ui2_cell", x, 222f, 42f, 42f, sliced: true);
+                _skillIcons[i] = ui.Sprite(cell.transform, "ui/dot", 5f, 5f, 32f, 32f);
+                _skills[i] = UiKit.Label(detail.transform, "", x + 51f, 219f, 146f, 48f, 18, TextAnchor.MiddleLeft, UiKit.Ink);
+            }
+            _style = UiKit.Label(detail.transform, "", 24f, 278f, DetailWidth - 48f, 63f, 17, TextAnchor.UpperLeft, UiKit.Ink);
+            _back = ui.Button(page, "돌아가기", 0f, 466f, 136f, 41f, () => Show(false)).gameObject;
+            _back.GetComponentInChildren<Text>().fontSize = 18;
+            var enter = ui.Button(page, "", Width - 185f, 466f, 185f, 41f, () => OnPick?.Invoke(Classes[_selected].id));
+            _enterLabel = enter.GetComponentInChildren<Text>();
+            _enterLabel.fontSize = 20;
             Show(false);
         }
 
-        /// <summary>Opens the screen with each class's character (from <paramref name="status"/>: "Lv 23 · 3막 5층", or null
-        /// for none yet); the one in play is marked.</summary>
+        void Select(int index)
+        {
+            _selected = index;
+            for (int i = 0; i < _selection.Length; i++) _selection[i].enabled = i == index;
+            var c = Classes[index];
+            _name.text = SkillBook.ClassName(c.id);
+            _role.text = c.role;
+            _gear.text = c.equipment + "\n전투 자원  " + ResourceOf(c.id);
+            _style.text = c.style;
+            _portrait.sprite = _ui.Catalog.Get(c.portrait);
+            _light.color = new Color(c.light.r, c.light.g, c.light.b, 0.55f);
+            for (int i = 0; i < _skills.Length; i++)
+            {
+                var skill = SkillBook.Get(c.skills[i]);
+                _skills[i].text = skill.Name;
+                _skillIcons[i].sprite = _ui.Catalog.Get("icon/skill_" + skill.Id);
+            }
+            _enterLabel.text = _saved[index] ? "사냥 계속하기" : "사냥 시작하기";
+        }
+
         public void Open(string current, Func<string, string> status, bool closable)
         {
             Closable = closable;
             _back.SetActive(closable);
+            int selected = 0;
             for (int i = 0; i < Classes.Length; i++)
             {
-                string s = status?.Invoke(Classes[i].id);
-                bool here = Classes[i].id == current && closable;
-                _status[i].text = here ? "<color=#9fd28a>▶</color> " + (s ?? "") : s ?? "<color=#8a8178>새 캐릭터</color>"; // ▶ = this one, short enough for the card (loop 4)
+                string id = Classes[i].id;
+                string summary = status?.Invoke(id);
+                _saved[i] = summary != null;
+                bool active = closable && current == id;
+                if (active) selected = i;
+                _status[i].text = (active ? "▶ " : "") + (summary ?? "새 캐릭터");
+                _status[i].color = active ? UiKit.Gold : UiKit.Ink;
             }
+            Select(selected);
             Show(true);
         }
 
@@ -125,7 +155,7 @@ namespace Lanternkeeper.View
         {
             Visible = v;
             _root.gameObject.SetActive(v);
-            if (v) _root.SetAsLastSibling(); // over the HUD, the notices and every window
+            if (v) _root.SetAsLastSibling();
         }
 
         public static string PortraitOf(string classId)

@@ -24,15 +24,15 @@ namespace Lanternkeeper.View
         readonly UiKit _ui;
         readonly SlotStyle _style;
         readonly string _frameKey, _hoverKey;
-        readonly Image _glow, _wash, _frame, _icon, _hover, _newBack, _lockBody, _lockLoop;
+        readonly Image _glow, _wash, _frame, _icon, _hover, _newMark, _lockBody, _lockLoop;
         readonly Image[] _border = new Image[4], _inner = new Image[4];
         readonly Image[] _pips = new Image[5];
         readonly Image[] _sockets = new Image[3];
         readonly Image[] _pick = new Image[4]; // the white 2 px frame of the hovered place (tooltips no longer cover it)
-        readonly Text _stars, _badge, _newText;
+        readonly Text _stars, _badge;
         readonly Outline _badgeOutline;
         readonly float _w, _h;
-        bool _isNew, _hovering, _glints;
+        bool _hovering, _glints;
 
         public SlotView(UiKit ui, Transform parent, float x, float y, float w, float h, SlotStyle style, string frameKey, string hoverKey = null,
             bool slicedFrame = false, float iconSize = 32f)
@@ -77,10 +77,10 @@ namespace Lanternkeeper.View
                 _pips[i].sprite = UiKit.Diamond(ui, pip);
             }
             for (int i = 0; i < 3; i++) _sockets[i] = UiKit.Fill(Root, "socket", w - 7f, iy + 2f + i * 5f, 3f, 3f, Color.clear);
-            _stars = UiKit.Label(Root, "", io - 2f, iy + 20f, 36f, 12f, 12, TextAnchor.LowerLeft, new Color(1f, 0.81f, 0.35f));
+            _stars = UiKit.Label(Root, "", 4f, h - 22f, w - 10f, 17f, 14, TextAnchor.LowerLeft, new Color(1f, 0.81f, 0.35f));
             // 2 px inside the cell's right edge and a size smaller (critique 6: in the 명조 set ⇄ came from a wider fallback
             // font and stuck out of the cell).
-            _badge = UiKit.Label(Root, "", io - 4f, iy - 2f, 32f, 12f, 11, TextAnchor.UpperRight, UiKit.Good);
+            _badge = UiKit.Label(Root, "", 4f, 2f, w - 10f, 16f, 13, TextAnchor.UpperRight, UiKit.Good);
             _badge.horizontalOverflow = HorizontalWrapMode.Overflow; // ▲▲ on a 30 px cell must not wrap under itself
             _badgeOutline = _badge.gameObject.AddComponent<Outline>(); // for ═: grey on the wash of a cell vanished (loop 2 #17)
             _badgeOutline.effectColor = Color.black;
@@ -88,11 +88,9 @@ namespace Lanternkeeper.View
             _badgeOutline.enabled = false;
             _lockBody = UiKit.Fill(Root, "lock", io + 1f, iy + 4f, 6f, 4f, Color.clear);
             _lockLoop = UiKit.Fill(Root, "lock loop", io + 2f, iy + 1f, 4f, 3f, Color.clear);
-            // "NEW" (UX plan A8): a 3-letter tag top left inside the cell, under the lock when there is one; replaces the blinking bar.
-            _newBack = UiKit.Fill(Root, "new back", 3f, 2f, 17f, 8f, Color.clear);
-            _newText = UiKit.Label(Root, "NEW", 3f, 2f, 17f, 8f, 8, TextAnchor.MiddleCenter, new Color(1f, 0.9f, 0.55f));
-            _newText.horizontalOverflow = HorizontalWrapMode.Overflow;
-            _newText.enabled = false;
+            _newMark = UiKit.Fill(Root, "unseen", 4f, 4f, 6f, 6f, UiKit.Gold);
+            _newMark.sprite = UiKit.Diamond(ui, 6);
+            _newMark.enabled = false;
             _hover = UiKit.Fill(Root, "hover", io - 2f, iy - 2f, sz + 4f, sz + 4f, Color.clear);
             for (int i = 0; i < 4; i++) _pick[i] = UiKit.Fill(Root, "pick", 0f, 0f, 1f, 1f, Color.clear);
             Pointer = Root.gameObject.AddComponent<UiPointer>();
@@ -143,7 +141,6 @@ namespace Lanternkeeper.View
         public void Show(Item item, string emptyIcon, GearArrow arrow = GearArrow.Same, bool isNew = false, bool usable = true, bool showSame = false)
         {
             Item = item;
-            _isNew = isNew && item != null;
             _glints = false;
             if (item == null)
             {
@@ -155,7 +152,7 @@ namespace Lanternkeeper.View
                 foreach (var s in _sockets) s.color = Color.clear;
                 _stars.text = _badge.text = "";
                 _lockBody.color = _lockLoop.color = Color.clear;
-                SetNew(false, false);
+                _newMark.enabled = false;
                 return;
             }
             var rc = ItemStyle.Color(item.Rarity);
@@ -190,22 +187,15 @@ namespace Lanternkeeper.View
             _badgeOutline.enabled = arrow == GearArrow.Same && _badge.text.Length > 0;
             _lockBody.color = item.Locked ? new Color(1f, 0.83f, 0.45f, 1f) : Color.clear;
             _lockLoop.color = item.Locked ? new Color(1f, 0.83f, 0.45f, 0.7f) : Color.clear;
-            SetNew(_isNew, item.Locked);
-        }
-
-        void SetNew(bool on, bool locked)
-        {
-            float y = locked ? 9f : 2f; // the lock sits at y 3..8
-            _newBack.rectTransform.anchoredPosition = _newText.rectTransform.anchoredPosition = new Vector2(3f, -y);
-            _newBack.color = on ? new Color(0f, 0f, 0f, 0.75f) : Color.clear;
-            _newText.enabled = on;
+            _newMark.enabled = isNew;
+            _newMark.rectTransform.anchoredPosition = new Vector2(4f, item.Locked ? -14f : -4f);
         }
 
         /// <summary>An unused pooled cell: forgets its item (so no tooltip can point at a salvaged piece) and its hover.</summary>
         public void Clear()
         {
             Item = null;
-            _isNew = false;
+            _newMark.enabled = false;
             SetHover(false);
         }
 

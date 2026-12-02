@@ -5,13 +5,13 @@ namespace Lanternkeeper.View
 {
     public sealed class LocalizedLabel : Text
     {
-        Font originalFont;
+        bool title;
         bool firstLetter;
         public string Source { get; private set; }
 
-        public void Configure(Font koreanFont, bool initialOnly)
+        public void Configure(bool titleFont, bool initialOnly)
         {
-            originalFont = koreanFont;
+            title = titleFont;
             firstLetter = initialOnly;
             Refresh();
         }
@@ -42,8 +42,7 @@ namespace Lanternkeeper.View
 
         void Refresh()
         {
-            if (!originalFont) return;
-            font = GameLanguage.DisplayFont(originalFont);
+            font = GameLanguage.DisplayFont(title);
             string value = GameLanguage.Display(Source);
             base.text = firstLetter && !string.IsNullOrEmpty(value) ? value.Substring(0, 1) : value;
         }

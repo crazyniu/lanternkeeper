@@ -20,14 +20,16 @@ namespace Lanternkeeper.View
             chinese = !Chinese;
             PlayerPrefs.SetString(Preference, Chinese ? "zh-Hans" : "ko");
             PlayerPrefs.Save();
-            Changed?.Invoke();
+            RefreshText();
         }
 
-        public static Font DisplayFont(Font original)
+        internal static void RefreshText() => Changed?.Invoke();
+
+        public static Font DisplayFont(bool title)
         {
-            if (!Chinese) return original;
+            if (!Chinese) return title ? UiFont.Title : UiFont.Body;
             if (UiFont.Set == 2) return pixel ??= UiFont.Load("Fonts/LanternPixelSC");
-            if (UiFont.Set == 0 || original == UiFont.Title)
+            if (UiFont.Set == 0 || title)
                 return serif ??= UiFont.Load("Fonts/LanternSerifSC");
             return sans ??= UiFont.Load("Fonts/LanternSC");
         }
@@ -71,7 +73,7 @@ namespace Lanternkeeper.View
                     result.Append(source, copied, i - copied).Append(translated);
                     copied = i + length;
                     if (copied < source.Length && source[copied] == '.' &&
-                        (copied + 1 == source.Length || source[copied + 1] == ' ' || source[copied + 1] == '<'))
+                        (copied + 1 == source.Length || char.IsWhiteSpace(source[copied + 1]) || source[copied + 1] == '<'))
                     {
                         result.Append('。');
                         copied++;
