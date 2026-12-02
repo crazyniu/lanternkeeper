@@ -5,7 +5,7 @@ Shader "Lanternkeeper/ActorSprite"
 {
     Properties
     {
-        [MainTexture] _MainTex ("Sprite", 2D) = "white" {}
+        [MainTexture] [NoScaleOffset] _MainTex ("Sprite", 2D) = "white" {}
         _OutlineColor ("Outline (rgb, a = strength)", Color) = (0.03, 0.02, 0.04, 0.8)
         _RimColor ("Top rim (rgb, a = strength)", Color) = (1, 0.95, 0.85, 0.4)
         _Lift ("Lift toward white (dark art)", Range(0, 1)) = 0
@@ -21,13 +21,12 @@ Shader "Lanternkeeper/ActorSprite"
         ZWrite Off
 
         HLSLINCLUDE
-        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+        #include "Packages/com.unity.render-pipelines.universal/Shaders/2D/Include/Core2D.hlsl"
 
         TEXTURE2D(_MainTex);
         SAMPLER(sampler_MainTex);
 
         CBUFFER_START(UnityPerMaterial)
-            float4 _MainTex_TexelSize;
             half4 _OutlineColor;
             half4 _RimColor;
             half _Lift;
@@ -36,14 +35,23 @@ Shader "Lanternkeeper/ActorSprite"
         CBUFFER_END
 
         struct Attributes { float3 positionOS : POSITION; float4 color : COLOR; float2 uv : TEXCOORD0; };
-        struct Varyings { float4 positionCS : SV_POSITION; half4 color : COLOR; float2 uv : TEXCOORD0; };
+        struct Varyings
+        {
+            float4 positionCS : SV_POSITION;
+            half4 color : COLOR;
+            float2 uv : TEXCOORD0;
+            nointerpolation float2 texelSize : TEXCOORD1;
+        };
 
         Varyings Vert(Attributes v)
         {
             Varyings o;
-            o.positionCS = TransformObjectToHClip(v.positionOS);
-            o.color = v.color;
+            o.positionCS = TransformObjectToHClip(UnityFlipSprite(v.positionOS, unity_SpriteProps.xy));
+            o.color = v.color * unity_SpriteColor;
             o.uv = v.uv;
+            uint width, height;
+            _MainTex.GetDimensions(width, height);
+            o.texelSize = rcp(float2(width, height));
             return o;
         }
 
@@ -58,7 +66,7 @@ Shader "Lanternkeeper/ActorSprite"
         half4 Frag(Varyings i) : SV_Target
         {
             half4 tex = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv);
-            float2 t = _MainTex_TexelSize.xy;
+            float2 t = i.texelSize;
             half up = A(i.uv + float2(0, t.y));
             half around = max(max(A(i.uv + float2(t.x, 0)), A(i.uv - float2(t.x, 0))), max(up, A(i.uv - float2(0, t.y))));
 
@@ -89,6 +97,7 @@ Shader "Lanternkeeper/ActorSprite"
         {
             Tags { "LightMode" = "Universal2D" }
             HLSLPROGRAM
+            #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
             ENDHLSL
@@ -98,6 +107,7 @@ Shader "Lanternkeeper/ActorSprite"
         {
             Tags { "LightMode" = "UniversalForward" }
             HLSLPROGRAM
+            #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
             ENDHLSL
