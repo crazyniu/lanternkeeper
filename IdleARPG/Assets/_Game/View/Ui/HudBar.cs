@@ -5,23 +5,19 @@ using UnityEngine.UI;
 
 namespace Lanternkeeper.View
 {
-    /// <summary>
-    /// Screen HUD on the GUI canvas — Diablo II's bottom panel in bone and wax (희승 11-22, 시안 7): on the left the heart
-    /// in its ribcage (life is the blood in it, the heart beats faster as it drains; click to kindle the lantern), in the
-    /// middle the bone bar with the four ring skills (cooldown sweep, practice badge, glyph), the class resource and the
-    /// experience groove, on the right the cup of molten wax (the resonance gauge); the last three drops over the heart. Top centre: where the hero is and how long to the next level. Bottom right:
-    /// icon menu, names only on hover. Replaces the text-and-dots corner of <see cref="HudView"/> and the text
-    /// <see cref="MenuBar"/>; the boss bar, zone lines and event prompts stay there.
-    /// </summary>
+    /// <summary>Screen-space combat HUD for progression, boss health, hero resources and panel shortcuts.</summary>
     public sealed class HudBar
     {
-        const float BarW = 512f, BarH = 128f, Slot = 56f, Orb = 128f;
-        /// <summary>The bone bar's four slots and grooves, in UI px (the 256×64 art drawn at ×2).</summary>
-        static readonly float[] SlotX = { 136f, 198f, 260f, 323f };
-        const float SlotY = 45f, SlotH = 52f, HeatX = 136f, HeatW = 243f, XpX = 70f, XpY = 104f, XpW = 364f;
+        const float BarW = 660f, BarH = 92f, Orb = 80f;
+        const float Slot = 54f, SlotGap = 6f, SlotY = 19f, SkillX = 213f;
+        const float SkillRowW = Slot * 4f + SlotGap * 3f;
+        const float BottomMargin = 14f, DropW = 154f, DropH = 84f;
+        readonly RectTransform _dropRack;
+        float _layoutWidth;
         readonly UiKit _ui;
         readonly SimWorld _world;
-        readonly RectTransform _root, _bar, _menu, _top, _navLayer;
+        readonly RectTransform _root, _bar, _menu;
+        public RectTransform ProgressPanel { get; }
 
         // lantern
         readonly RectTransform _lifeOrb, _waxOrb;
@@ -73,7 +69,7 @@ namespace Lanternkeeper.View
         // hover card (skills, lantern, menu)
         readonly RectTransform _card;
         readonly Text _cardText;
-        int _hoverSkill = -1, _hoverMenu = -1;
+        int _hoverSkill = -1;
         bool _hoverVial;
         string _cardKey;
 
@@ -96,15 +92,13 @@ namespace Lanternkeeper.View
 
         public Action<int> OpenMenu;
 
-        /// <summary>Menu buttons: label, key, icon (one drawn set, 11-21; the label's first letter if a piece is missing).</summary>
-        // UX plan E1/D3: one set of names, and a two-letter label under each icon (a ring = skills, a letter = story read
-        // as riddles, UX audit #21).
-        static readonly (string label, string key, string icon, string tag)[] Menu =
+        static readonly (string label, string key, string icon)[] Menu =
         {
-            // The tag is the window's own title (loop 2: 스킬/트리/야영/기록/도움 against titles 스킬 배치/스킬 트리/…).
-            ("가방", "I", "ui/ui3_menu_bag", "가방"), ("스킬 배치", "R", "ui/ui3_menu_ring", "스킬 배치"), ("스킬 트리", "T", "ui/ui3_menu_tree", "스킬 트리"),
-            ("야영지", "Y", "ui/ui3_menu_camp", "야영지"), ("도감", "J", "ui/ui3_menu_codex", "도감"), ("이야기", "U", "ui/ui3_menu_mail", "이야기"),
-            ("알림 기록", "G", "ui/ui3_menu_journal", "알림 기록"), ("설정", "Esc", "ui/ui3_menu_settings", "설정"), ("도움말", "H", "ui/ui3_menu_help", "도움말"), ("능력치", "C", "ui/ui3_menu_char", "능력치"),
+            ("가방", "I", "ui/ui3_menu_bag"), ("스킬 배치", "R", "ui/ui3_menu_ring"),
+            ("스킬 트리", "T", "ui/ui3_menu_tree"), ("야영지", "Y", "ui/ui3_menu_camp"),
+            ("도감", "J", "ui/ui3_menu_codex"), ("이야기", "U", "ui/ui3_menu_mail"),
+            ("알림 기록", "G", "ui/ui3_menu_journal"), ("설정", "Esc", "ui/ui3_menu_settings"),
+            ("도움말", "H", "ui/ui3_menu_help"), ("능력치", "C", "ui/ui3_menu_char"),
         };
 
         public HudBar(UiKit ui, SimWorld world)
@@ -117,47 +111,46 @@ namespace Lanternkeeper.View
             _root.pivot = new Vector2(0.5f, 0.5f); // the hover card places itself from the centre
             _root.SetAsFirstSibling(); // under every window
 
-            // ---------- bottom panel: heart, bone bar, wax ----------
-            _bar = UiKit.Rect(_root, "bar", 0f, 0f, BarW, BarH);
+            // Life and resonance flank a single row of skills. All readouts share the dock's dark ground.
+            _bar = UiKit.Rect(_root, "combat dock", 0f, 0f, BarW, BarH);
             _bar.anchorMin = _bar.anchorMax = new Vector2(0.5f, 0f);
             _bar.pivot = new Vector2(0.5f, 0f);
-            _bar.anchoredPosition = Vector2.zero;
-            var barArt = ui.Sprite(_bar, "ui/hud_bone_bar", 0f, 0f, BarW, BarH); // 256×64 at ×2
-            barArt.preserveAspect = false;
-            barArt.raycastTarget = true; // clicks on the bar never reach the world
+            _bar.anchoredPosition = new Vector2(0f, BottomMargin);
+            var ground = new Color(0.065f, 0.052f, 0.048f, 0.94f);
+            var brass = new Color(0.60f, 0.45f, 0.26f, 0.86f);
+            UiKit.Fill(_bar, "iron", 0f, 0f, BarW, BarH, ground).raycastTarget = true;
+            UiKit.Fill(_bar, "rim", 0f, 0f, BarW, 2f, brass);
+            UiKit.Fill(_bar, "foot", 0f, BarH - 1f, BarW, 1f, UiKit.Line);
             if (_square == null) _square = Sprite.Create(Texture2D.whiteTexture, new Rect(0f, 0f, 4f, 4f), new Vector2(0.5f, 0.5f));
 
-            // the heart orb, left of the bar; its window is 88 across, under the ribs
-            _lifeOrb = UiKit.Rect(_bar, "life orb", -Orb - 2f, 0f, Orb, Orb);
-            _igniteGlow = UiKit.Fill(_lifeOrb, "ignite glow", -18f, -18f, Orb + 36f, Orb + 36f, new Color(1f, 0.8f, 0.45f, 0f));
-            _igniteGlow.sprite = UiKit.Glow(ui, 64);
-            var lifeBack = UiKit.Fill(_lifeOrb, "life back", 20f, 22f, 88f, 88f, new Color(0.07f, 0.01f, 0.02f, 1f));
-            lifeBack.sprite = UiKit.Disc(ui, 88, 0);
-            _blood = UiKit.Fill(_lifeOrb, "blood", 20f, 22f, 88f, 88f, new Color(0.6f, 0.04f, 0.06f, 1f));
-            _blood.sprite = UiKit.Disc(ui, 88, 0);
-            _blood.type = Image.Type.Filled;
-            _blood.fillMethod = Image.FillMethod.Vertical;
-            _blood.fillOrigin = (int)Image.OriginVertical.Bottom;
-            _heart = ui.Sprite(_lifeOrb, "ui/hud_heart", 32f, 34f, 64f, 64f);
-            var ribs = ui.Sprite(_lifeOrb, "ui/hud_heart_frame", 0f, 0f, Orb, Orb);
-            ribs.raycastTarget = true;
-            var lp = ribs.gameObject.AddComponent<UiPointer>();
+            _lifeOrb = UiKit.Rect(_bar, "life", 6f, 6f, SkillX - 16f, Orb);
+            _lifeOrb.gameObject.AddComponent<Image>().color = Color.clear;
+            var lp = _lifeOrb.gameObject.AddComponent<UiPointer>();
             lp.Enter = () => _hoverVial = true;
             lp.Exit = () => _hoverVial = false;
             lp.LeftClick = () => _world.Ignite();
-            _lifeText = UiKit.Label(_lifeOrb, "", -24f, -14f, Orb + 48f, 12f, 12, TextAnchor.UpperCenter, new Color(1f, 0.72f, 0.68f));
-            // Above the drop icons, apart from the life number: right over "720 / 720" it read as that number's gauge (loop 3).
-            // Over the "최근 획득" row, not on it (critique 6: the three drops read as part of the ignite line).
-            _igniteText = UiKit.Label(_lifeOrb, "", -24f, -104f, Orb + 48f, 14f, 12, TextAnchor.UpperCenter, UiKit.Dim);
+            _igniteGlow = UiKit.Fill(_lifeOrb, "ignite glow", -8f, -8f, Orb + 16f, Orb + 16f, Color.clear);
+            _igniteGlow.sprite = UiKit.Glow(ui, 64);
+            var lifeBack = UiKit.Fill(_lifeOrb, "life back", 12.5f, 13.75f, 55f, 55f, new Color(0.07f, 0.01f, 0.02f, 1f));
+            lifeBack.sprite = UiKit.Disc(ui, 88, 0);
+            _blood = UiKit.Fill(_lifeOrb, "blood", 12.5f, 13.75f, 55f, 55f, new Color(0.6f, 0.04f, 0.06f));
+            _blood.sprite = lifeBack.sprite;
+            _blood.type = Image.Type.Filled;
+            _blood.fillMethod = Image.FillMethod.Vertical;
+            _blood.fillOrigin = (int)Image.OriginVertical.Bottom;
+            _heart = ui.Sprite(_lifeOrb, "ui/hud_heart", 20f, 21f, 40f, 40f);
+            ui.Sprite(_lifeOrb, "ui/hud_heart_frame", 0f, 0f, Orb, Orb);
+            _lifeText = UiKit.Label(_lifeOrb, "", 82f, 8f, 116f, 30f, 21, TextAnchor.MiddleLeft, new Color(1f, 0.85f, 0.78f));
+            _lifeText.resizeTextForBestFit = true;
+            _lifeText.resizeTextMinSize = 14;
+            _lifeText.resizeTextMaxSize = 21;
+            _igniteText = UiKit.Label(_lifeOrb, "", 82f, 39f, 118f, 36f, 15, TextAnchor.UpperLeft, UiKit.Ink);
 
-            // the wax cup, right of the bar: its molten wax is the resonance gauge
-            _waxOrb = UiKit.Rect(_bar, "wax orb", BarW + 2f, 0f, Orb, Orb);
-            // The wax takes the cup's own opening, read off the frame art (희승 11-23: 공명 게이지가 딱 안 들어맞는다 —
-            // an ellipse left gaps at the sides and the bottom).
+            _waxOrb = UiKit.Rect(_bar, "resonance", BarW - Orb - 6f, 6f, Orb, Orb);
             var opening = CupOpening(ui.Catalog.Get("ui/hud_wax_frame"), out var box);
             var waxBack = UiKit.Fill(_waxOrb, "wax back", box.x, box.y, box.width, box.height, new Color(0.06f, 0.03f, 0.02f, 1f));
             waxBack.sprite = opening;
-            _wax = UiKit.Fill(_waxOrb, "wax", box.x, box.y, box.width, box.height, new Color(1f, 0.55f, 0.15f, 1f));
+            _wax = UiKit.Fill(_waxOrb, "wax", box.x, box.y, box.width, box.height, new Color(1f, 0.55f, 0.15f));
             _wax.sprite = opening;
             _wax.type = Image.Type.Filled;
             _wax.fillMethod = Image.FillMethod.Vertical;
@@ -167,132 +160,124 @@ namespace Lanternkeeper.View
             var wp = cup.gameObject.AddComponent<UiPointer>();
             wp.Enter = () => _hoverWax = true;
             wp.Exit = () => _hoverWax = false;
-            _waxText = UiKit.Label(_waxOrb, "", -24f, -14f, Orb + 48f, 12f, 12, TextAnchor.UpperCenter, new Color(1f, 0.8f, 0.5f));
+            _waxText = UiKit.Label(_waxOrb, "", -124f, 4f, 120f, 70f, 22, TextAnchor.MiddleRight, UiKit.Gold);
 
-            // the class resource: a thin line over the four slots
-            // Plan F4: 4 px (was 2) and a hover line on what it does.
-            var heatBack = UiKit.Fill(_bar, "heat back", HeatX, SlotY - 7f, HeatW, 5f, new Color(0f, 0f, 0f, 0.6f));
-            heatBack.raycastTarget = true;
-            var hp2 = heatBack.gameObject.AddComponent<UiPointer>();
-            hp2.Enter = () => _hoverHeat = true;
-            hp2.Exit = () => _hoverHeat = false;
-            _heatBack = heatBack;
-            _heat = UiKit.Fill(_bar, "heat", HeatX, SlotY - 6f, HeatW, 4f, Color.white);
-            // The bar's name, as the class card says it (loop 4: "자원 열기" on the card, an unnamed line here).
-            // 11 px and readable ink (critique 6 P0: at 8 px in the 명조 set it was an unreadable smudge).
-            // Centred over the bar, clear of the corner candles (critique 7 P0: at the bar's right end the wax hid it).
-            // (critique 8 P0: no spot over the bar is free of the frame art — the name lives in the gauge's hover card.)
+            _heatBack = UiKit.Fill(_bar, "resource track", SkillX, 8f, SkillRowW, 7f, new Color(0.24f, 0.20f, 0.16f));
+            _heatBack.raycastTarget = true;
+            var heatHit = _heatBack.gameObject.AddComponent<UiPointer>();
+            heatHit.Enter = () => _hoverHeat = true;
+            heatHit.Exit = () => _hoverHeat = false;
+            _heat = UiKit.Fill(_bar, "resource", SkillX, 9f, 0f, 5f, Color.white);
 
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < _frame.Length; i++)
             {
-                float x = SlotX[i], y = SlotY;
+                float x = SkillX + i * (Slot + SlotGap);
                 int slot = i;
-                _icon[i] = ui.Sprite(_bar, "ui/dot", x + 6f, y + 4f, 44f, 44f);
-                _icon[i].enabled = false; // an empty slot stays empty until a skill shows (null == null never triggers the first update)
-                _cd[i] = UiKit.Fill(_bar, "cooldown", x + 6f, y + 4f, 44f, 44f, new Color(0f, 0f, 0f, 0.66f));
+                ui.Sprite(_bar, "ui/ui2_cell", x, SlotY, Slot, Slot, sliced: true);
+                _icon[i] = ui.Sprite(_bar, "ui/dot", x + 4f, SlotY + 4f, Slot - 8f, Slot - 8f);
+                _icon[i].enabled = false;
+                _cd[i] = UiKit.Fill(_bar, "cooldown", x + 4f, SlotY + 4f, Slot - 8f, Slot - 8f, new Color(0f, 0f, 0f, 0.66f));
                 _cd[i].sprite = _square;
                 _cd[i].type = Image.Type.Filled;
                 _cd[i].fillMethod = Image.FillMethod.Radial360;
                 _cd[i].fillOrigin = (int)Image.Origin360.Top;
                 _cd[i].fillClockwise = false;
-                // the slot's own edge lights gold for an evolved skill (clear otherwise); it is also the hover target
-                _frame[i] = ui.Sprite(_bar, "ui/ui2_cell_hover", x, y, Slot, SlotH, sliced: true);
-                _frame[i].preserveAspect = false;
+                _frame[i] = ui.Sprite(_bar, "ui/ui2_cell_hover", x, SlotY, Slot, Slot, sliced: true);
                 _frame[i].color = Color.clear;
                 _frame[i].raycastTarget = true;
-                _sigil[i] = ui.Sprite(_bar, "ui/dot", x + Slot - 15f, y - 3f, 14f, 14f);
-                _lvBar[i] = UiKit.Fill(_bar, "practice", x + 6f, y + SlotH - 3f, 0f, 2f, new Color(0.6f, 0.8f, 1f, 0.9f));
-                _lv[i] = UiKit.Label(_bar, "", x, y + SlotH - 19f, Slot - 7f, 14f, 11, TextAnchor.LowerRight, UiKit.Ink); // readable (critique 7 P0: 8 px on the corner art)
+                _sigil[i] = ui.Sprite(_bar, "ui/dot", x + 2f, SlotY, 16f, 16f);
+                _lvBar[i] = UiKit.Fill(_bar, "practice", x + 4f, SlotY + Slot - 4f, 0f, 2f, new Color(0.6f, 0.8f, 1f));
+                _lv[i] = UiKit.Label(_bar, "", x + 4f, SlotY + Slot - 26f, Slot - 10f, 21f, 16, TextAnchor.LowerRight, UiKit.Ink);
                 _lv[i].gameObject.AddComponent<Outline>().effectColor = Color.black;
                 var hit = _frame[i].gameObject.AddComponent<UiPointer>();
                 hit.Enter = () => _hoverSkill = slot;
                 hit.Exit = () => { if (_hoverSkill == slot) _hoverSkill = -1; };
             }
+            UiKit.Fill(_bar, "experience track", SkillX, 79f, SkillRowW, 5f, new Color(0.25f, 0.20f, 0.14f));
+            _xp = UiKit.Fill(_bar, "experience", SkillX, 79f, 0f, 5f, new Color(1f, 0.74f, 0.32f));
 
-            // last three drops, over the heart, named (critique 6: three unnamed squares)
-            _dropsLabel = UiKit.Label(_bar, "최근 획득", -Orb + 8f, -82f, 120f, 14f, 11, TextAnchor.UpperLeft, UiKit.Dim);
+            _dropRack = UiKit.Rect(_root, "recent drops", 0f, 0f, DropW, DropH);
+            _dropRack.anchorMin = _dropRack.anchorMax = _dropRack.pivot = Vector2.zero;
+            UiKit.Fill(_dropRack, "iron", 0f, 0f, DropW, DropH, ground);
+            UiKit.Fill(_dropRack, "rim", 0f, 0f, DropW, 1f, brass);
+            UiKit.Label(_dropRack, "최근 획득", 8f, 5f, DropW - 16f, 22f, 16, TextAnchor.MiddleLeft, UiKit.Ink);
             _tip = new ItemTooltip(ui, "hud drop tip");
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < _drops.Length; i++)
             {
-                var v = _drops[i] = new SlotView(ui, _bar, -Orb + 8f + i * 34f, -66f, 30f, 30f, SlotStyle.Cell, "ui/ui2_cell", "ui/ui2_cell_hover");
+                var v = _drops[i] = new SlotView(ui, _dropRack, 8f + i * 48f, 32f, 42f, 42f, SlotStyle.Cell, "ui/ui2_cell", "ui/ui2_cell_hover");
+                v.Root.gameObject.SetActive(false);
                 v.Pointer.Enter += () => { if (v.Item != null) { _tip.Show(v.Item, "최근 획득"); _tip.PlaceBeside(v.Root); } };
                 v.Pointer.Exit += () => _tip.Hide();
             }
 
-            // experience in the groove along the bar's foot
-            _xp = UiKit.Fill(_bar, "xp", XpX, XpY, 0f, 5f, new Color(1f, 0.74f, 0.32f, 0.95f));
-
-            // ---------- top centre ----------
-            _top = UiKit.Rect(_root, "where", 0f, 0f, 320f, 30f);
-            _top.anchorMin = _top.anchorMax = new Vector2(0.5f, 1f);
-            _top.pivot = new Vector2(0.5f, 1f);
-            _top.anchoredPosition = new Vector2(0f, -4f);
-            _where = UiKit.Label(_top, "", 0f, 0f, 320f, 14f, 12, TextAnchor.UpperCenter, UiKit.Ink);
-            _eta = UiKit.Label(_top, "", 0f, 15f, 320f, 12f, 8, TextAnchor.UpperCenter, UiKit.Dim);
-            // UX plan D1: the next goal, always one line, under the level ETA.
-            _goal = UiKit.Label(_top, "", -160f, 28f, 640f, 16f, 12, TextAnchor.UpperCenter, new Color(1f, 0.85f, 0.4f)); // as big as the level line (loop 1: the smallest text on screen)
+            ProgressPanel = UiKit.Rect(_root, "Hunt progress", 16f, 16f, 352f, 0f);
+            var scrim = ProgressPanel.gameObject.AddComponent<Image>();
+            scrim.color = new Color(0.045f, 0.039f, 0.041f, 0.88f);
+            scrim.raycastTarget = false;
+            var stack = ProgressPanel.gameObject.AddComponent<VerticalLayoutGroup>();
+            stack.padding = new RectOffset(14, 14, 9, 11);
+            stack.spacing = 4f;
+            stack.childControlWidth = stack.childControlHeight = true;
+            stack.childForceExpandWidth = true;
+            stack.childForceExpandHeight = false;
+            ProgressPanel.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            var rule = UiKit.Fill(ProgressPanel, "brass edge", 0f, 0f, 3f, 0f, new Color(0.75f, 0.55f, 0.28f));
+            rule.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            rule.rectTransform.anchorMin = Vector2.zero;
+            _where = UiKit.Label(ProgressPanel, "", 0f, 0f, 0f, 0f, 22, title: true);
+            _eta = UiKit.Label(ProgressPanel, "", 0f, 0f, 0f, 0f, 15, color: new Color(0.81f, 0.78f, 0.73f));
+            _goal = UiKit.Label(ProgressPanel, "", 0f, 0f, 0f, 0f, 17, color: UiKit.Gold);
 
             // ---------- boss bar ----------
             _boss = UiKit.Rect(_root, "boss", 0f, 0f, BossW, 44f);
             _boss.anchorMin = _boss.anchorMax = new Vector2(0.5f, 1f);
             _boss.pivot = new Vector2(0.5f, 1f);
-            _boss.anchoredPosition = new Vector2(0f, -54f); // under the 다음: line (critique 5 P0: the boss name sat on it)
+            _boss.anchoredPosition = new Vector2(0f, -12f);
             _bossGroup = _boss.gameObject.AddComponent<CanvasGroup>();
             _bossGroup.blocksRaycasts = false;
-            _bossName = UiKit.Label(_boss, "", 0f, 0f, BossW, 16f, 12, TextAnchor.UpperCenter, new Color(1f, 0.8f, 0.7f), title: true);
+            _bossName = UiKit.Label(_boss, "", 0f, 0f, BossW, 26f, 19, TextAnchor.MiddleCenter, new Color(1f, 0.8f, 0.7f), title: true);
             // The frame's groove (fill_rect 27..113 × 8..14 of 128×24) is see-through: the fill sits behind it.
-            UiKit.Fill(_boss, "boss back", 27f, 26f, BossW - 42f, 7f, new Color(0.08f, 0.06f, 0.08f, 0.9f));
-            _bossTrail = UiKit.Fill(_boss, "boss trail", 27f, 26f, BossW - 42f, 7f, new Color(0.95f, 0.85f, 0.6f, 0.85f));
-            _bossFill = UiKit.Fill(_boss, "boss fill", 27f, 26f, BossW - 42f, 7f, new Color(0.72f, 0.12f, 0.12f));
+            UiKit.Fill(_boss, "boss back", 27f, 38f, BossW - 42f, 7f, new Color(0.08f, 0.06f, 0.08f, 0.9f));
+            _bossTrail = UiKit.Fill(_boss, "boss trail", 27f, 38f, BossW - 42f, 7f, new Color(0.95f, 0.85f, 0.6f, 0.85f));
+            _bossFill = UiKit.Fill(_boss, "boss fill", 27f, 38f, BossW - 42f, 7f, new Color(0.72f, 0.12f, 0.12f));
             if (ui.Catalog.Has(UiFrame.BossBar))
             {
-                var bossFrame = ui.Sprite(_boss, UiFrame.BossBar, 0f, 18f, BossW, 24f, sliced: true);
+                var bossFrame = ui.Sprite(_boss, UiFrame.BossBar, 0f, 30f, BossW, 24f, sliced: true);
                 bossFrame.preserveAspect = false;
             }
             _bossGroup.alpha = 0f;
 
-            // ---------- right-edge menu ----------
-            // A column down the right edge, names to its left (loop 3 P0): as a row over the wax cup it sat where the bag
-            // and skill windows reach, and either the windows cut it or it covered their buttons. No window reaches x 1196.
-            const float B = 30f, G = 2f, TagW = 40f;
-            float mh = Menu.Length * (B + G) - G;
-            _navLayer = UiKit.Rect(ui.Root, "HUD menu", 0f, 0f, 0f, 0f);
-            _navLayer.anchorMin = Vector2.zero; _navLayer.anchorMax = Vector2.one;
-            _navLayer.offsetMin = _navLayer.offsetMax = Vector2.zero;
-            _menu = UiKit.Rect(_navLayer, "menu", 0f, 0f, TagW + 4f + B, mh);
-            _menu.anchorMin = _menu.anchorMax = new Vector2(1f, 0.5f);
-            _menu.pivot = new Vector2(1f, 0.5f);
-            _menu.anchoredPosition = new Vector2(-6f, -76f); // under the minimap's hunt board, above the wax cup
+            const int columns = 5;
+            const float cell = 40f, gap = 8f;
+            float menuWidth = columns * (cell + gap) - gap;
+            _menu = UiKit.Rect(_root, "Shortcuts", 0f, 0f, menuWidth, 2f * cell + gap);
+            _menu.anchorMin = _menu.anchorMax = _menu.pivot = new Vector2(1f, 0f);
+            var caption = UiKit.Fill(_menu, "Shortcut name", 0f, -32f, menuWidth, 28f,
+                new Color(0.045f, 0.039f, 0.041f, 0.92f));
+            var captionText = UiKit.Label(caption.transform, "", 6f, 0f, menuWidth - 12f, 28f, 16, TextAnchor.MiddleRight);
+            caption.gameObject.SetActive(false);
             for (int i = 0; i < Menu.Length; i++)
             {
                 int index = i;
-                var back = ui.Sprite(_menu, "ui/ui2_cell", TagW + 4f, i * (B + G), B, B, sliced: true);
-                back.preserveAspect = false;
+                var entry = Menu[i];
+                var back = ui.Sprite(_menu, "ui/ui2_cell", (i % columns) * (cell + gap),
+                    (i / columns) * (cell + gap), cell, cell, sliced: true);
                 back.raycastTarget = true;
-                var hover = ui.Sprite(back.transform, "ui/ui2_cell_hover", 0f, 0f, B, B, sliced: true);
-                hover.preserveAspect = false;
+                if (ui.Catalog.Has(entry.icon)) ui.Sprite(back.transform, entry.icon, 2f, 2f, 36f, 36f);
+                else UiKit.Label(back.transform, entry.label, 0f, 0f, cell, cell, 16, TextAnchor.MiddleCenter, UiKit.Gold, initialOnly: true);
+                var hover = ui.Sprite(back.transform, "ui/ui2_cell_hover", 0f, 0f, cell, cell, sliced: true);
                 hover.enabled = false;
-                string icon = Menu[i].icon;
-                if (icon != null && ui.Catalog.Has(icon)) ui.Sprite(back.transform, icon, -1f, -1f, 32f, 32f); // 32 px art 1:1, its empty margin over the edge
-                else UiKit.Label(back.transform, Menu[i].label, 0f, 0f, B, B, 12, TextAnchor.MiddleCenter, UiKit.Gold, title: true, initialOnly: true);
-                // The key as a small badge on the icon's top-right corner, the name alone underneath (loop 2: "J 이야기 U 기록"
-                // read the keys as part of the next name).
-                float kw = 4f + 5f * Menu[i].key.Length;
-                UiKit.Fill(back.transform, "key back", B - kw + 1f, -2f, kw, 10f, new Color(0f, 0f, 0f, 0.85f));
-                UiKit.Label(back.transform, Menu[i].key, B - kw + 1f, -2f, kw, 10f, 8, TextAnchor.UpperCenter, UiKit.Gold);
-                var tag = UiKit.Label(_menu, Menu[i].tag, 0f, i * (B + G) + 9f, TagW, 12f, 8, TextAnchor.UpperRight, UiKit.Dim);
-                tag.horizontalOverflow = HorizontalWrapMode.Overflow;
-                // A dark plate under the name (critique 6 P0: the names floated unreadably over the monsters).
-                float tw = Mathf.Ceil(tag.preferredWidth) + 8f;
-                var plate = UiKit.Fill(_menu, "tag back", TagW - tw + 4f, i * (B + G) + 7f, tw, 16f, new Color(0.03f, 0.025f, 0.03f, 0.75f));
-                plate.transform.SetSiblingIndex(tag.transform.GetSiblingIndex());
-                var p = back.gameObject.AddComponent<UiPointer>();
-                p.Enter = () => { hover.enabled = true; _hoverMenu = index; };
-                p.Exit = () => { hover.enabled = false; if (_hoverMenu == index) _hoverMenu = -1; };
-                p.LeftClick = () => OpenMenu?.Invoke(index);
-                // Plan D3: an orange dot on a menu with something to do now (a better piece in the bag, tree points left).
-                _todo[i] = UiKit.Fill(back.transform, "todo", -3f, B - 6f, 9f, 9f, new Color(1f, 0.6f, 0.2f, 1f)); // bottom-left: clear of the hunt board above (critique 8 P0)
-                _todo[i].sprite = UiKit.Disc(ui, 9, 0);
+                var pointer = back.gameObject.AddComponent<UiPointer>();
+                pointer.Enter = () =>
+                {
+                    hover.enabled = true;
+                    captionText.text = entry.label + "   <color=#e8bc73>" + entry.key + "</color>";
+                    caption.gameObject.SetActive(true);
+                };
+                pointer.Exit = () => { hover.enabled = false; caption.gameObject.SetActive(false); };
+                pointer.LeftClick = () => OpenMenu?.Invoke(index);
+                _todo[i] = UiKit.Fill(back.transform, "pending", cell - 10f, 2f, 8f, 8f, new Color(1f, 0.6f, 0.2f));
+                _todo[i].sprite = UiKit.Disc(ui, 8, 0);
                 _todo[i].enabled = false;
             }
 
@@ -307,30 +292,25 @@ namespace Lanternkeeper.View
             frame.preserveAspect = false;
             frame.rectTransform.anchorMin = Vector2.zero; frame.rectTransform.anchorMax = Vector2.one;
             frame.rectTransform.offsetMin = new Vector2(-2f, -2f); frame.rectTransform.offsetMax = new Vector2(2f, 2f);
-            _cardText = UiKit.Label(_card, "", 8f, 6f, 184f, 30f, 8, TextAnchor.UpperLeft, UiKit.Ink);
+            _cardText = UiKit.Label(_card, "", 8f, 6f, 184f, 30f, 15, TextAnchor.UpperLeft, UiKit.Ink);
             _card.gameObject.SetActive(false);
         }
 
-        public bool Visible { get => _root.gameObject.activeSelf; set { _root.gameObject.SetActive(value); _navLayer.gameObject.SetActive(value); } }
+        public bool Visible { get => _root.gameObject.activeSelf; set { _root.gameObject.SetActive(value); if (!value) _tip.Hide(); } }
 
-        /// <summary>
-        /// While a window is open the orbs' side lines step back (critique 6 P0: window edges cut "점화 가능 [S", "785 / 7"
-        /// in half). The orbs and the skill bar stay.
-        /// </summary>
-        Text _dropsLabel;
         bool _windowOpen;
 
         public void SetWindowOpen(bool open)
         {
             _windowOpen = open;
-            _igniteText.enabled = _lifeText.enabled = _waxText.enabled = _dropsLabel.enabled = !open;
-            foreach (var d in _drops) if (d.Root.gameObject.activeSelf == open) d.Root.gameObject.SetActive(!open); // the icons too (critique 7 P0)
+            if (ProgressPanel.gameObject.activeSelf == open) ProgressPanel.gameObject.SetActive(!open);
+            if (open && _tip.Visible) _tip.Hide();
         }
 
         public void Render(float dt)
         {
             if (!Visible) return;
-            if (_navLayer.GetSiblingIndex() != _navLayer.parent.childCount - 1) _navLayer.SetAsLastSibling(); // over any window opened since
+            if (_layoutWidth != _root.rect.width) Layout(_root.rect.width);
             var h = _world.Hero;
             float k = 1f - Mathf.Exp(-dt / 0.12f);
             // Pulses step eight times a second: the HUD shares the canvas with the windows, and a colour change every
@@ -360,7 +340,7 @@ namespace Lanternkeeper.View
                 // The key with the word (loop 2 P0: "점화 가능" said neither how nor what).
                 _igniteText.text = on ? $"점화 중 {secs}초 · 피해 +15%" : cdLeft > 0f ? $"점화 {secs / 60}:{secs % 60:00}" : "점화 가능 [Space]";
             }
-            _igniteText.color = on ? UiKit.Gold : cdLeft > 0f ? UiKit.Dim : new Color(1f, 0.8f, 0.45f, 0.75f + 0.25f * Mathf.Sin(t * 4f));
+            _igniteText.color = on ? UiKit.Gold : cdLeft > 0f ? UiKit.Ink : new Color(1f, 0.8f, 0.45f, 0.75f + 0.25f * Mathf.Sin(t * 4f));
 
             RenderSkills(h, k, t);
             RenderDrops();
@@ -368,7 +348,7 @@ namespace Lanternkeeper.View
 
             float xpTarget = Mathf.Clamp01((float)h.Xp / h.XpToNext);
             _xpShown = xpTarget < _xpShown - 0.5f ? xpTarget : Mathf.Lerp(_xpShown, xpTarget, k); // a level-up wraps at once
-            _xp.rectTransform.sizeDelta = new Vector2(Mathf.Round(XpW * _xpShown), 5f);
+            _xp.rectTransform.sizeDelta = new Vector2(Mathf.Round(SkillRowW * _xpShown), 5f);
 
             RenderTop(h, dt);
             RenderBoss(dt, k);
@@ -411,7 +391,7 @@ namespace Lanternkeeper.View
                 }
                 float next = lv <= 0 || lv >= SkillBook.MaxSkillLevel ? 1f
                     : (uses - SkillBook.UsesFor(lv)) / (float)Mathf.Max(1, SkillBook.UsesFor(lv + 1) - SkillBook.UsesFor(lv));
-                _lvBar[i].rectTransform.sizeDelta = new Vector2(44f * (s == null ? 0f : Mathf.Clamp01(next)), 2f);
+                _lvBar[i].rectTransform.sizeDelta = new Vector2((Slot - 8f) * (s == null ? 0f : Mathf.Clamp01(next)), 2f);
                 float cd = s == null || s.Cooldown <= 0f ? 0f : Mathf.Clamp01((float)ring.CooldownLeft(i, _world.Time) / s.Cooldown);
                 _cd[i].enabled = cd > 0.001f;
                 _cd[i].fillAmount = cd;
@@ -425,20 +405,58 @@ namespace Lanternkeeper.View
             tint.a = 1f;
             _wax.color = tint;
             int waxKey = Mathf.FloorToInt(g * 100f);
-            if (waxKey != _waxKey) { _waxKey = waxKey; _waxText.text = "대공명 " + waxKey + "%"; } // the gauge toward 대공명 (critique 7: "공명" here and "공명 0개" in the ring meant two things)
-            _heat.rectTransform.sizeDelta = new Vector2(Mathf.Round(HeatW * Mathf.Clamp01(h.Heat / SimWorld.HeatMax)), 4f);
+            if (waxKey != _waxKey) { _waxKey = waxKey; _waxText.text = waxKey + "%\n<size=15>대공명</size>"; }
+            _heat.rectTransform.sizeDelta = new Vector2(Mathf.Round(SkillRowW * Mathf.Clamp01(h.Heat / SimWorld.HeatMax)), 5f);
             _heat.color = h.ClassId == "oathknight" ? new Color(1f, 0.85f, 0.4f, 0.9f) : h.ClassId == "windhunter" ? new Color(0.55f, 0.95f, 0.75f, 0.9f)
                 : h.ClassId == "starseer" ? new Color(0.65f, 0.6f, 1f, 0.9f) : new Color(1f, 0.45f, 0.15f, 0.9f);
         }
 
+        void Layout(float width)
+        {
+            _layoutWidth = width;
+            float progressWidth = Mathf.Min(352f, width * 0.31f);
+            ProgressPanel.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, progressWidth);
+            float left = progressWidth + 28f;
+            float right = width - MinimapView.DockWidth - MinimapView.Margin - 12f;
+            float bossWidth = Mathf.Clamp(right - left, 0f, BossW);
+            float bossCenter = Mathf.Clamp(width * 0.5f, left + bossWidth * 0.5f, right - bossWidth * 0.5f);
+            _boss.localScale = Vector3.one * (bossWidth / BossW);
+            _boss.anchoredPosition = new Vector2(bossCenter - width * 0.5f, -12f);
+
+            float scale = Mathf.Min(1f, (width - 2f * BottomMargin) / BarW);
+            _bar.localScale = new Vector3(scale, scale, 1f);
+            float sideSpace = (width - BarW * scale) * 0.5f;
+            float aboveBar = BottomMargin * 2f + BarH * scale;
+            _dropRack.anchoredPosition = new Vector2(BottomMargin,
+                sideSpace < DropW + 2f * BottomMargin ? aboveBar : BottomMargin);
+            _menu.anchoredPosition = new Vector2(-16f,
+                sideSpace < _menu.rect.width + 32f ? aboveBar : BottomMargin);
+        }
+
         void RenderDrops()
         {
-            for (int i = 0; i < 3; i++)
+            bool show = !_windowOpen && _world.RecentDrops.Count > 0;
+            if (_dropRack.gameObject.activeSelf != show)
+            {
+                _dropRack.gameObject.SetActive(show);
+                if (!show)
+                {
+                    _tip.Hide();
+                    foreach (var drop in _drops) drop.ClearHover();
+                }
+            }
+            if (!show) return;
+            for (int i = 0; i < _drops.Length; i++)
             {
                 var item = i < _world.RecentDrops.Count ? _world.RecentDrops[i] : null;
                 if (item == _dropShown[i]) continue;
                 _dropShown[i] = item;
-                if (item == null) _drops[i].Clear();
+                _drops[i].Root.gameObject.SetActive(item != null);
+                if (item == null)
+                {
+                    if (_drops[i].Hovering) _tip.Hide();
+                    _drops[i].Clear();
+                }
                 else _drops[i].Show(item, null);
                 // A new drop pushed the row along under the pointer: the tooltip follows the slot's new item.
                 if (_drops[i].Hovering) { if (item != null) { _tip.Show(item, "최근 획득"); _tip.PlaceBeside(_drops[i].Root); } else _tip.Hide(); }
@@ -450,18 +468,15 @@ namespace Lanternkeeper.View
         {
             long key = h.Level * 10000L + _world.FloorIndex + h.EmberLevel * 1000000L + h.WickLevel * 10000000000L + (_world.FastDescent ? 7L : 0L)
                 + (_world.FloorLock ? 1L << 40 : 0L) + (_world.CodexFirst ? 1L << 41 : 0L) + (_world.TopLoop ? 1L << 42 : 0L);
-            if (key != _whereKey)
+            bool changed = key != _whereKey;
+            if (changed)
             {
                 _whereKey = key;
                 var act = _world.ActNow;
-                string where = _world.IsActBossFloor ? "막 " + act.Numeral + " · " + act.Name + " · 보스"
-                    : "막 " + act.Numeral + " · " + act.Name + " · " + (_world.FloorInAct + 1) + " / " + SimWorld.ActLength + "층"; // one way of saying where, as the goal line counts it (loop 2)
+                string floor = _world.IsActBossFloor ? "보스" : (_world.FloorInAct + 1) + " / " + SimWorld.ActLength + "층";
+                string location = "막 " + act.Numeral + " · " + act.Name + " · " + floor;
                 int lap = _world.ActLoop - (EnemyRoster.Acts.Length - 1);
-                if (lap > 0) where += " · " + (lap + 1) + "회차";
-                string lv = "Lv " + h.Level + (h.EmberLevel > 0 ? " <color=#ffb060>+" + h.EmberLevel + "</color>" : "");
-                if (h.WickLevel > 0) lv += " <color=#ffe7a0>심지 " + h.WickLevel + "</color>";
-                string mode = _world.FloorLock ? "  <color=#9fc8ff>층 고정</color>" : _world.CodexFirst ? "  <color=#9fc8ff>도감 우선</color>" : _world.TopLoop ? "  <color=#9fc8ff>최상층 반복</color>" : "";
-                _where.text = lv + "   " + where + (_world.FastDescent ? "  <color=#9fd28a>고속 진행 ×" + _world.RepeatMul + "</color>" : "") + mode;
+                _where.text = lap > 0 ? location + " · " + (lap + 1) + "회차" : location;
             }
 
             // Next goal: the next level, timed from the experience of the last minute or so.
@@ -469,7 +484,7 @@ namespace Lanternkeeper.View
             float now = Time.unscaledTime;
             if (_lastXpTotal < 0 || total < _lastXpTotal) { _lastXpTotal = total; _lastXpAt = now; }
             _etaTimer += dt;
-            if (_etaTimer < 1f) return;
+            if (!changed && _etaTimer < 1f) return;
             _etaTimer = 0f;
             float span = now - _lastXpAt;
             if (span >= 1f)
@@ -480,11 +495,19 @@ namespace Lanternkeeper.View
                 _xpRate = _xpRate <= 0 ? rate : _xpRate + (rate - _xpRate) * 0.1;
                 _lastXpTotal = total; _lastXpAt = now;
             }
-            string goal = _world.NextGoal();
-            if (_goal.text != goal) _goal.text = goal;
-            if (h.Level >= SimWorld.LevelCap) { _eta.text = _world.PendingEmber > 0 ? "다음 환생 시 잔불 +" + _world.PendingEmber : ""; return; }
-            double left = h.XpToNext - h.Xp;
-            _eta.text = _xpRate > 0.01 ? "Lv " + (h.Level + 1) + "까지 약 " + Duration(left / _xpRate) : "";
+            _goal.text = _world.NextGoal();
+            string progress = "Lv " + h.Level;
+            if (h.EmberLevel > 0) progress += " <color=#ffb060>+" + h.EmberLevel + "</color>";
+            if (h.WickLevel > 0) progress += "   심지 " + h.WickLevel;
+            if (h.Level >= SimWorld.LevelCap && _world.PendingEmber > 0)
+                progress += "   다음 환생 시 잔불 +" + _world.PendingEmber;
+            else if (h.Level < SimWorld.LevelCap && _xpRate > 0.01)
+                progress += "   ·   Lv " + (h.Level + 1) + "까지 약 " + Duration((h.XpToNext - h.Xp) / _xpRate);
+            if (_world.FastDescent) progress += "   고속 진행 ×" + _world.RepeatMul;
+            if (_world.FloorLock) progress += "   층 고정";
+            else if (_world.CodexFirst) progress += "   도감 우선";
+            else if (_world.TopLoop) progress += "   최상층 반복";
+            _eta.text = progress;
         }
 
         void RenderBoss(float dt, float k)
@@ -571,7 +594,7 @@ namespace Lanternkeeper.View
             if (key == _cardKey) return;
             _cardKey = key;
             _cardText.text = text;
-            float w = Mathf.Min(hs != null ? 340f : 220f, _cardText.preferredWidth + 2f); // a skill card carries sentences
+            float w = Mathf.Min(hs != null ? 370f : 290f, _cardText.preferredWidth + 2f); // a skill card carries sentences
             _cardText.rectTransform.sizeDelta = new Vector2(w, 30f);
             float hgt = _cardText.preferredHeight + 12f;
             _card.sizeDelta = new Vector2(w + 16f, hgt);
@@ -588,7 +611,7 @@ namespace Lanternkeeper.View
 
         /// <summary>
         /// The see-through pixels of the cup reachable from its middle — the opening the wax fills — as a white mask
-        /// cropped to them, and where that crop sits in the frame (top-down, frame pixels = HUD units at 128 across).
+        /// cropped to them, and where that crop sits in the frame (top-down, scaled to the displayed orb).
         /// </summary>
         static Sprite CupOpening(Sprite frame, out Rect box)
         {

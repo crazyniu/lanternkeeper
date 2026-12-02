@@ -5,7 +5,7 @@ namespace Lanternkeeper.View
     public sealed class LocalizedMeshText : MonoBehaviour
     {
         TextMesh meshText;
-        Font originalFont;
+        bool title;
         MeshRenderer meshRenderer;
         string source;
 
@@ -14,7 +14,7 @@ namespace Lanternkeeper.View
             if (!meshText)
             {
                 meshText = target;
-                originalFont = target.font;
+                title = UiFont.IsTitle(target.font);
                 meshRenderer = target.GetComponent<MeshRenderer>();
             }
             if (source == value) return;
@@ -33,7 +33,7 @@ namespace Lanternkeeper.View
         void Refresh()
         {
             if (!meshText) return;
-            var font = GameLanguage.DisplayFont(originalFont);
+            var font = GameLanguage.DisplayFont(title);
             if (meshText.font != font)
             {
                 meshText.font = font;

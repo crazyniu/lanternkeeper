@@ -17,13 +17,13 @@ namespace Lanternkeeper.View
     /// </summary>
     public sealed class SkillTreePanel
     {
-        const float W = 880f, H = 500f, TreeW = 596f, CardX = 608f, CardW = W - CardX - 12f;
-        const float BodyTop = 60f, BodyBottom = H - 32f; // under the tab rule; the status line sits below
+        const float W = 1072f, H = 582f, TreeW = 650f, CardX = 662f, CardW = W - CardX - 12f;
+        const float BodyTop = 78f, BodyBottom = H - 18f; // under the tab rule; the status line sits below
         const int TraitTab = 3;
         readonly UiKit _ui;
         readonly SimWorld _world;
-        readonly RectTransform _win, _treeLayer;
-        readonly Text _title, _points, _autoLabel, _cardName, _cardBody, _footer;
+        readonly RectTransform _win, _treeLayer, _descriptionView;
+        readonly Text _title, _points, _autoLabel, _cardName, _cardBody;
         readonly Image _cardIcon, _cardWell;
         readonly GameObject _legend;
         // Labels Refresh rewrites: a row's name follows its evolution, its second line says what the skill needs.
@@ -69,18 +69,21 @@ namespace Lanternkeeper.View
             for (int t = 0; t < 4; t++)
             {
                 int tab = t;
-                var btn = ui.Button(_win, t == TraitTab ? "특성" : "", 16f + t * 108f, 32f, 104f, 22f, () => ShowTab(tab));
+                var btn = ui.Button(_win, t == TraitTab ? "특성" : "", 20f + t * 121f, 40f, 116f, 28f, () => ShowTab(tab));
                 _tabText[t] = btn.GetComponentInChildren<Text>();
-                _tabBar[t] = UiKit.Fill(_win, "tab bar", 16f + t * 108f, 52f, 104f, 3f, UiKit.Gold);
+                _tabText[t].fontSize = 16;
+                _tabBar[t] = UiKit.Fill(_win, "tab bar", 20f + t * 121f, 66f, 116f, 3f, UiKit.Gold);
             }
-            UiKit.Fill(_win, "tab rule", 12f, 54f, W - 24f, 1f, UiKit.Line);
-            _points = UiKit.Label(_win, "", 452f, 36f, 214f, 14f, 12, TextAnchor.UpperRight, UiKit.Gold);
+            UiKit.Fill(_win, "tab rule", 20f, 69f, W - 40f, 1f, UiKit.Line);
+            _points = UiKit.Label(_win, "", 516f, 40f, 248f, 28f, 17, TextAnchor.MiddleRight, UiKit.Gold);
             _points.horizontalOverflow = HorizontalWrapMode.Overflow;
-            var auto = ui.Button(_win, "", 676f, 33f, 116f, 19f, () => { _world.SetTreeAuto(!_world.Hero.TreeAuto); Changed(); });
+            var auto = ui.Button(_win, "", 784f, 40f, 162f, 28f, () => { _world.SetTreeAuto(!_world.Hero.TreeAuto); Changed(); });
             _autoLabel = auto.GetComponentInChildren<Text>();
+            _autoLabel.fontSize = 16;
             // UX plan B6③: a reset is undone by nothing - the first click asks, a second within 3 s does it.
-            var reset = ui.Button(_win, "초기화", 798f, 33f, 66f, 19f, null);
+            var reset = ui.Button(_win, "초기화", 954f, 40f, 96f, 28f, null);
             var resetLabel = reset.GetComponentInChildren<Text>();
+            resetLabel.fontSize = 16;
             reset.onClick.AddListener(() =>
             {
                 if (Time.unscaledTime - _resetAskedAt < 3f) { _world.ResetTree(); Changed(); _resetAskedAt = -10f; if (resetLabel != null) resetLabel.text = "초기화"; return; }
@@ -91,28 +94,37 @@ namespace Lanternkeeper.View
 
             UiKit.Fill(_win, "tree back", 8f, BodyTop, TreeW - 8f, BodyBottom - BodyTop, new Color(0f, 0f, 0f, 0.35f));
             _treeLayer = UiKit.Rect(_win, "tree", 0f, 0f, TreeW, H);
-            // One line under the tree: what the player can do here now (critique 6: "자동 분배: 켬" and 0 points said nothing).
-            _footer = UiKit.Label(_win, "", 16f, H - 25f, TreeW - 24f, 14f, 12, TextAnchor.UpperLeft, UiKit.Dim);
-
             // ---------- card (right): the node pointed at, on the same burnt parchment as the skill-placement card ----------
             var paper = ui.Sprite(_win, "ui/ui2_parchment", CardX, BodyTop, CardW, BodyBottom - BodyTop, sliced: true);
             paper.preserveAspect = false;
             paper.color = new Color(0.42f, 0.36f, 0.32f, 1f);
-            _cardWell = UiKit.Fill(_win, "icon well", CardX + 12f, 72f, 72f, 72f, new Color(0.05f, 0.04f, 0.04f, 0.85f));
-            _cardIcon = ui.Sprite(_win, "icon/item_rune", CardX + 16f, 76f, 64f, 64f);
-            _cardName = UiKit.Label(_win, "", CardX + 94f, 74f, CardW - 94f - 30f, 40f, 14, TextAnchor.UpperLeft, UiKit.Gold, title: true);
-            _cardBody = UiKit.Label(_win, "", CardX + 12f, 156f, CardW - 24f, 290f, 12, TextAnchor.UpperLeft, UiKit.Ink);
+            _cardWell = UiKit.Fill(_win, "icon well", CardX + 14f, 94f, 72f, 72f, new Color(0.05f, 0.04f, 0.04f, 0.85f));
+            _cardIcon = ui.Sprite(_win, "icon/item_rune", CardX + 18f, 98f, 64f, 64f);
+            _cardName = UiKit.Label(_win, "", CardX + 96f, 102f, CardW - 94f - 30f, 64f, 20, TextAnchor.UpperLeft, UiKit.Gold, title: true);
+            var bodyView = UiKit.Fill(_win, "node description", CardX + 16f, 180f, CardW - 32f, BodyBottom - 194f, Color.clear);
+            bodyView.raycastTarget = true;
+            _descriptionView = bodyView.rectTransform;
+            bodyView.gameObject.AddComponent<RectMask2D>();
+            _cardBody = UiKit.Label(_descriptionView, "", 0f, 0f, CardW - 36f, 0f, 16);
+            var fit = _cardBody.gameObject.AddComponent<ContentSizeFitter>();
+            fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            var scroll = bodyView.gameObject.AddComponent<ScrollRect>();
+            scroll.viewport = _descriptionView;
+            scroll.content = _cardBody.rectTransform;
+            scroll.horizontal = false;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+            scroll.scrollSensitivity = 30f;
             _cardBody.lineSpacing = 1.12f;
 
             // The legend behind "?" (critique 6 P2: it sat inside the card, mixed with the description).
-            var help = ui.Button(_win, "?", CardX + CardW - 28f, 66f, 20f, 18f, null);
-            var legend = UiKit.Rect(_win, "legend", CardX + 8f, BodyBottom - 128f, CardW - 16f, 120f);
+            var help = ui.Button(_win, "?", CardX + CardW - 42f, 86f, 30f, 28f, null);
+            var legend = UiKit.Rect(_win, "legend", CardX + 8f, BodyBottom - 174f, CardW - 16f, 166f);
             var lb = legend.gameObject.AddComponent<Image>();
             lb.color = new Color(0.04f, 0.035f, 0.05f, 0.97f);
             lb.raycastTarget = false;
             UiKit.Fill(legend, "edge", 0f, 0f, CardW - 16f, 1f, UiKit.Line);
-            UiKit.Label(legend, "<color=#ffcf5a>금빛으로 빛나는 칸</color>  배운 칸\n<color=#9fd28a>+</color> 붙은 칸  지금 배울 수 있음 (클릭)\n<color=#8a8178>어둡고 자물쇠</color>  아직 잠김\n큰 원 스킬 · 마름모 변형 · 가시 원 진화\n<color=#8a8178>진화는 그 스킬 숙련 " + SkillTree.EvoMastery + "부터</color>",
-                10f, 8f, CardW - 36f, 104f, 12, TextAnchor.UpperLeft, UiKit.Ink).lineSpacing = 1.15f;
+            UiKit.Label(legend, "<color=#ffcf5a>금빛으로 빛나는 칸</color>  배운 칸\n<color=#9fd28a>+</color> 붙은 칸  지금 배울 수 있음 (클릭)\n<color=#b1a592>어둡고 자물쇠</color>  아직 잠김\n큰 원 스킬 · 마름모 변형 · 가시 원 진화\n<color=#b1a592>진화는 그 스킬 숙련 " + SkillTree.EvoMastery + "부터</color>",
+                10f, 8f, CardW - 36f, 150f, 15, TextAnchor.UpperLeft, UiKit.Ink).lineSpacing = 1.15f;
             _legend = legend.gameObject;
             _legend.SetActive(false);
             help.onClick.AddListener(() => _legend.SetActive(!_legend.activeSelf));
@@ -143,16 +155,16 @@ namespace Lanternkeeper.View
         Vector2 Pos(TreeNode n) => _pos.TryGetValue(n.Id, out var p) ? p : new Vector2(-1000f, -1000f);
 
         // Branch tabs: rows of skill · name · two 변형 · evolution.
-        const float RowsTop = 84f, SkillX = 60f, NameX = 96f, Mod0X = 334f, Mod1X = 400f, EvoX = 484f;
+        const float RowsTop = 110f, SkillX = 60f, NameX = 96f, Mod0X = 350f, Mod1X = 451f, EvoX = 563f;
         // 특성 tab (critique 7: three systems crowded into one row per branch): three headed sections, top to bottom —
         // 궁극기 (two cards side by side), 핵심 특성 (a row per branch, I · II · III in fixed columns), 갈래 강화 (a column
         // per branch: its pips and n / m). Rows run x 20–580; every row keeps 8 px inside its plate.
-        const float RowX = 20f, RowW = 560f;
-        const float UltHeadY = 64f, UltTop = 84f, UltH = 60f, UltW = 274f, UltGap = 12f;
-        const float KeyHeadY = 152f, KeyTop = 172f, KeyRowH = 64f, KeyRowStep = 66f, KeyCellX = 132f, KeyCellStep = 148f;
-        const float PassHeadY = 376f, PassTop = 394f, PassH = 70f, PassColW = 182f, PassColStep = 189f;
+        const float RowX = 20f, RowW = 612f;
+        const float UltHeadY = 84f, UltTop = 114f, UltH = 66f, UltW = 300f, UltGap = 12f;
+        const float KeyHeadY = 193f, KeyTop = 221f, KeyRowH = 67f, KeyRowStep = 72f, KeyCellX = 132f, KeyCellStep = 162f;
+        const float PassHeadY = 446f, PassTop = 476f, PassH = 76f, PassColW = 198f, PassColStep = 207f;
         readonly Dictionary<string, Vector2> _dims = new Dictionary<string, Vector2>(); // 갈래 강화 pips: (drawn size, hit)
-        static readonly Color Plate = new Color(1f, 0.85f, 0.6f, 0.012f); // a row's faint plate (0.035 read as an olive box)
+        static readonly Color Plate = new Color(1f, 0.85f, 0.6f, 0.04f);
 
         static bool InTab(TreeNode n, int tab) => tab == TraitTab
             ? n.Kind == TreeNodeKind.Ultimate || n.Kind == TreeNodeKind.Key || n.Kind == TreeNodeKind.Passive
@@ -266,9 +278,9 @@ namespace Lanternkeeper.View
             for (int b = 0; b < 3; b++)
             {
                 var root = _tabRoots[b];
-                UiKit.Label(root, "스킬", NameX, 66f, 120f, 12f, 11, TextAnchor.UpperLeft, UiKit.Dim);
-                UiKit.Label(root, "변형", Mod0X - 32f, 66f, Mod1X - Mod0X + 64f, 12f, 11, TextAnchor.UpperCenter, UiKit.Dim);
-                UiKit.Label(root, "진화", EvoX - 40f, 66f, 80f, 12f, 11, TextAnchor.UpperCenter, UiKit.Dim);
+                UiKit.Label(root, "스킬", NameX, 83f, 120f, 22f, 16, TextAnchor.UpperLeft, UiKit.Dim);
+                UiKit.Label(root, "변형", Mod0X - 32f, 83f, Mod1X - Mod0X + 64f, 22f, 16, TextAnchor.UpperCenter, UiKit.Dim);
+                UiKit.Label(root, "진화", EvoX - 40f, 83f, 80f, 22f, 16, TextAnchor.UpperCenter, UiKit.Dim);
             }
             foreach (var n in t.Nodes)
             {
@@ -276,9 +288,9 @@ namespace Lanternkeeper.View
                 var root = _tabRoots[n.Branch];
                 var p = Pos(n);
                 UiKit.Fill(root, "row", 20f, p.y - 33f, TreeW - 36f, 70f, Plate);
-                var nm = UiKit.Label(root, "", NameX, p.y - 17f, 210f, 16f, 13, TextAnchor.UpperLeft, UiKit.Ink);
-                nm.horizontalOverflow = HorizontalWrapMode.Overflow;
-                var st = UiKit.Label(root, "", NameX, p.y + 3f, 210f, 14f, 11, TextAnchor.UpperLeft, UiKit.Dim);
+                var nm = UiKit.Label(root, "", NameX, p.y - 24f, 220f, 40f, 17, TextAnchor.UpperLeft, UiKit.Ink);
+                nm.horizontalOverflow = HorizontalWrapMode.Wrap;
+                var st = UiKit.Label(root, "", NameX, p.y + 14f, 220f, 20f, 14, TextAnchor.UpperLeft, UiKit.Dim);
                 st.horizontalOverflow = HorizontalWrapMode.Overflow;
                 _rowNames.Add((nm, st, n));
             }
@@ -287,7 +299,7 @@ namespace Lanternkeeper.View
             {
                 if (n.Kind != TreeNodeKind.Mod) continue;
                 var p = Pos(n);
-                UiKit.Label(_tabRoots[n.Branch], ModShort(n.Mod), p.x - 32f, p.y + 23f, 64f, 12f, 10, TextAnchor.UpperCenter, UiKit.Dim);
+                UiKit.Label(_tabRoots[n.Branch], ModShort(n.Mod), p.x - 45f, p.y + 17f, 90f, 22f, 14, TextAnchor.UpperCenter, UiKit.Dim);
             }
 
             // ---------- 특성 tab: 궁극기 · 핵심 특성 · 갈래 강화, each under its own head ----------
@@ -303,12 +315,12 @@ namespace Lanternkeeper.View
                 foreach (var r in new[] { new Rect(0f, 0f, UltW, 2f), new Rect(0f, UltH - 2f, UltW, 2f), new Rect(0f, 0f, 2f, UltH), new Rect(UltW - 2f, 0f, 2f, UltH) })
                     UiKit.Fill(edge, "edge", r.x, r.y, r.width, r.height, new Color(1f, 0.81f, 0.35f, 0.85f));
                 _ultEdges.Add((edge.gameObject, n));
-                var nm = UiKit.Label(trait, "", x + 64f, UltTop + 9f, 110f, 16f, 13, TextAnchor.UpperLeft, UiKit.Ink);
-                nm.horizontalOverflow = HorizontalWrapMode.Overflow;
-                var st = UiKit.Label(trait, "", x + UltW - 100f, UltTop + 10f, 90f, 14f, 11, TextAnchor.UpperRight, UiKit.Dim);
+                var nm = UiKit.Label(trait, "", x + 64f, UltTop + 9f, 125f, 22f, 16, TextAnchor.UpperLeft, UiKit.Ink);
+                nm.horizontalOverflow = HorizontalWrapMode.Wrap;
+                var st = UiKit.Label(trait, "", x + UltW - 100f, UltTop + 10f, 90f, 22f, 14, TextAnchor.UpperRight, UiKit.Dim);
                 st.horizontalOverflow = HorizontalWrapMode.Overflow;
                 _rowNames.Add((nm, st, n));
-                UiKit.Label(trait, UltimateLine(n.SkillId), x + 64f, UltTop + 32f, UltW - 74f, 14f, 11, TextAnchor.UpperLeft, UiKit.Dim);
+                UiKit.Label(trait, UltimateLine(n.SkillId), x + 64f, UltTop + 35f, UltW - 74f, 26f, 14, TextAnchor.UpperLeft, UiKit.Dim);
             }
 
             Head(trait, KeyHeadY, "핵심 특성", "갈래 포인트 " + SkillTree.KeyThreshold[0] + " · " + SkillTree.KeyThreshold[1] + " · " + SkillTree.KeyThreshold[2]
@@ -319,23 +331,23 @@ namespace Lanternkeeper.View
                 var bc = Color.Lerp(_branchColor[b], Color.white, 0.35f);
                 float y = KeyTop + b * KeyRowStep;
                 UiKit.Fill(trait, "row", RowX, y, RowW, KeyRowH, Plate);
-                UiKit.Label(trait, Talents.BranchName(_classId, b), 32f, y + 14f, 96f, 16f, 13, TextAnchor.UpperLeft, bc);
-                _branchPoints[b] = UiKit.Label(trait, "", 32f, y + 34f, 96f, 14f, 11, TextAnchor.UpperLeft, UiKit.Dim);
+                UiKit.Label(trait, Talents.BranchName(_classId, b), 32f, y + 14f, 96f, 21f, 16, TextAnchor.UpperLeft, bc);
+                _branchPoints[b] = UiKit.Label(trait, "", 32f, y + 34f, 96f, 21f, 14, TextAnchor.UpperLeft, UiKit.Dim);
                 _branchPoints[b].horizontalOverflow = HorizontalWrapMode.Overflow;
 
                 float px = RowX + b * PassColStep;
                 UiKit.Fill(trait, "column", px, PassTop, PassColW, PassH, Plate);
-                UiKit.Label(trait, Talents.BranchName(_classId, b), px + 10f, PassTop + 7f, 110f, 16f, 13, TextAnchor.UpperLeft, bc);
-                _passiveCount[b] = UiKit.Label(trait, "", px + PassColW - 70f, PassTop + 8f, 60f, 14f, 11, TextAnchor.UpperRight, UiKit.Dim);
+                UiKit.Label(trait, Talents.BranchName(_classId, b), px + 10f, PassTop + 7f, 125f, 22f, 16, TextAnchor.UpperLeft, bc);
+                _passiveCount[b] = UiKit.Label(trait, "", px + PassColW - 70f, PassTop + 8f, 60f, 22f, 14, TextAnchor.UpperRight, UiKit.Dim);
             }
             foreach (var n in t.Nodes)
             {
                 if (n.Kind != TreeNodeKind.Key) continue;
                 var p = Pos(n);
                 float tx = p.x + 35f, top = p.y - KeyRowH / 2f;
-                var nm = UiKit.Label(trait, Talents.KeystoneName(n.Branch, n.KeyIndex), tx, top + 14f, KeyCellStep - 66f, 16f, 12, TextAnchor.UpperLeft, UiKit.Ink);
-                nm.horizontalOverflow = HorizontalWrapMode.Overflow;
-                var st = UiKit.Label(trait, "", tx, top + 34f, KeyCellStep - 66f, 14f, 11, TextAnchor.UpperLeft, UiKit.Dim);
+                var nm = UiKit.Label(trait, Talents.KeystoneName(n.Branch, n.KeyIndex), tx, top + 14f, KeyCellStep - 61f, 21f, 15, TextAnchor.UpperLeft, UiKit.Ink);
+                nm.horizontalOverflow = HorizontalWrapMode.Wrap;
+                var st = UiKit.Label(trait, "", tx, top + 34f, KeyCellStep - 61f, 19f, 13, TextAnchor.UpperLeft, UiKit.Dim);
                 st.horizontalOverflow = HorizontalWrapMode.Overflow;
                 _keyLabels.Add((nm, st, n));
             }
@@ -487,7 +499,7 @@ namespace Lanternkeeper.View
         static void Head(RectTransform parent, float y, string name, string about)
         {
             if (y > UltHeadY) UiKit.Fill(parent, "rule", RowX - 4f, y - 4f, RowW + 8f, 1f, UiKit.Line);
-            UiKit.Label(parent, name + "  <color=#8a8178><size=11>" + about + "</size></color>", 24f, y, RowW - 8f, 16f, 13, TextAnchor.UpperLeft, UiKit.Gold)
+            UiKit.Label(parent, name + "  <color=#b1a592><size=14>" + about + "</size></color>", 24f, y, RowW - 8f, 24f, 17, TextAnchor.UpperLeft, UiKit.Gold)
                 .horizontalOverflow = HorizontalWrapMode.Overflow;
         }
 
@@ -537,13 +549,9 @@ namespace Lanternkeeper.View
             var h = _world.Hero;
             int points = SkillTree.Points(h), spent = SkillTree.Spent(h), left = Math.Max(0, points - spent);
             _title.text = "스킬 트리 · " + SkillBook.ClassName(h.ClassId);
-            _points.text = "남은 포인트 " + (left > 0 ? "<color=#9fd28a>" + left + "</color>" : "<color=#8a8178>0</color>");
+            _points.text = "남은 포인트 " + (left > 0 ? "<color=#9fd28a>" + left + "</color>" : "<color=#b1a592>0</color>");
             _autoLabel.text = h.TreeAuto ? "자동 분배: 켬" : "자동 분배: 끔";
             _autoLabel.color = h.TreeAuto ? UiKit.Good : UiKit.Dim;
-            _footer.text = h.TreeAuto ? "자동 분배가 포인트를 넣고 있습니다. 칸을 직접 누르면 자동 분배가 꺼집니다."
-                : left > 0 ? "<color=#9fd28a>+</color> 표시가 있는 칸을 누르면 포인트 1을 넣어 배웁니다."
-                : "레벨이 오를 때마다 포인트 1을 받습니다.";
-
             var tree = SkillTree.For(h.ClassId);
             foreach (var (label, status, n) in _rowNames)
             {
@@ -605,18 +613,18 @@ namespace Lanternkeeper.View
             string block = SkillTree.Blocker(h, n);
             if (block == null) return ult ? "<color=#ffd38a>+ 고를 수 있음</color>" : "<color=#ffd38a>+ 배울 수 있음</color>";
             // The other one was picked: "포인트 부족" here read as a contradiction (critique 7).
-            if (ult) foreach (var id in h.TreeNodes) if (id.StartsWith("u:", StringComparison.Ordinal)) return "<color=#8a8178>선택 안 함</color>";
+            if (ult) foreach (var id in h.TreeNodes) if (id.StartsWith("u:", StringComparison.Ordinal)) return "<color=#b1a592>선택 안 함</color>";
             if (n.Kind == TreeNodeKind.Key)
             {
                 int at = SkillTree.KeyThreshold[n.KeyIndex];
                 if (SkillTree.BranchPoints(h, n.Branch) < at) return "<color=#d8907a>갈래 " + at + "P 필요</color>";
-                return block == "선행 노드 필요" ? "<color=#d8907a>선행 스킬 필요</color>" : "<color=#8a8178>" + block + "</color>";
+                return block == "선행 노드 필요" ? "<color=#d8907a>선행 스킬 필요</color>" : "<color=#b1a592>" + block + "</color>";
             }
             int need = n.Kind == TreeNodeKind.Ultimate ? SkillBook.UltimateLevel : SkillBook.Get(n.SkillId).Unlock;
             if (need > h.IntegratedLevel) return "<color=#d8907a>필요 Lv " + need + "</color>";
             if (block == "선행 노드 필요") return "<color=#d8907a>윗줄 스킬을 먼저</color>";
-            if (block == "궁극기는 하나만 선택 가능") return "<color=#8a8178>다른 궁극기를 골랐음</color>";
-            return "<color=#8a8178>" + block + "</color>";
+            if (block == "궁극기는 하나만 선택 가능") return "<color=#b1a592>다른 궁극기를 골랐음</color>";
+            return "<color=#b1a592>" + block + "</color>";
         }
 
         /// <summary>The card shows the node pointed at, else the one clicked last, else this tab's first takeable (or owned) node.</summary>
@@ -666,24 +674,24 @@ namespace Lanternkeeper.View
                     name = s.Name;
                     // UX plan B2/B5: the shared skill card - what it does first, then the numbers (two ultimates read alike before).
                     sb.Append(SkillCard.Build(h, s, title: false));
-                    sb.Append("\n<color=#8a8178>배우면 스킬 배치에 넣을 수 있습니다. 통합 레벨 ").Append(s.Unlock).Append("부터.</color>");
+                    sb.Append("\n<color=#b1a592>배우면 스킬 배치에 넣을 수 있습니다. 통합 레벨 ").Append(s.Unlock).Append("부터.</color>");
                     break;
                 }
                 case TreeNodeKind.Mod:
                     name = "변형 · " + SkillBook.Get(n.SkillId).Name;
-                    sb.Append("<color=#ffd38a>").Append(SkillTree.ModText(n.Mod)).Append("</color>\n<color=#8a8178>이 스킬에만 걸립니다.</color>");
+                    sb.Append("<color=#ffd38a>").Append(SkillTree.ModText(n.Mod)).Append("</color>\n<color=#b1a592>이 스킬에만 걸립니다.</color>");
                     icon = false;
                     break;
                 case TreeNodeKind.Passive:
                     name = "갈래 강화 · " + Talents.BranchName(h.ClassId, n.Branch);
                     sb.Append(n.Branch == 0 ? "피해·원소 피해·치명타·공격 속도" : n.Branch == 1 ? "생명력·받는 피해 감소·생명력 재생" : "공명 피해·연쇄 범위·공명 게이지")
-                      .Append("\n<color=#8a8178>이 갈래 능력치 +").Append(SkillTree.PassiveWeight).Append("단계</color>");
+                      .Append("\n<color=#b1a592>이 갈래 능력치 +").Append(SkillTree.PassiveWeight).Append("단계</color>");
                     icon = false;
                     break;
                 case TreeNodeKind.Key:
                     name = "핵심 특성 · " + Talents.KeystoneName(n.Branch, n.KeyIndex);
                     sb.Append("<color=#ffd38a>").Append(Talents.KeystoneText(n.Branch, n.KeyIndex)).Append("</color>")
-                      .Append("\n<color=#8a8178>갈래 포인트 ").Append(SkillTree.BranchPoints(h, n.Branch)).Append(" / ").Append(SkillTree.KeyThreshold[n.KeyIndex]).Append("</color>");
+                      .Append("\n<color=#b1a592>갈래 포인트 ").Append(SkillTree.BranchPoints(h, n.Branch)).Append(" / ").Append(SkillTree.KeyThreshold[n.KeyIndex]).Append("</color>");
                     icon = false;
                     break;
                 case TreeNodeKind.Evolution:
@@ -703,7 +711,7 @@ namespace Lanternkeeper.View
                     name = "궁극기 · " + s.Name;
                     // What it does, like any skill (loop 1: both ultimates said the same charge sentence and nothing else).
                     sb.Append(SkillCard.Build(h, s, title: false))
-                      .Append("\n<color=#8a8178>스킬이 한 바퀴 돌 때마다 차오릅니다. 둘 중 하나만 고를 수 있습니다.</color>");
+                      .Append("\n<color=#b1a592>스킬이 한 바퀴 돌 때마다 차오릅니다. 둘 중 하나만 고를 수 있습니다.</color>");
                     break;
                 }
             }
@@ -720,16 +728,19 @@ namespace Lanternkeeper.View
                 }
             }
             sb.Append("\n\n").Append(taken ? "<color=#9fd28a>배움</color>" : block == null ? "<color=#ffd38a>클릭하면 배웁니다 · " + n.Cost + "포인트</color>" : "<color=#ff8a7a>" + block + "</color>");
-            if (!taken && h.TreeAuto && block == null) sb.Append("\n<color=#8a8178>직접 찍으면 자동 분배가 꺼집니다</color>");
+            if (!taken && h.TreeAuto && block == null) sb.Append("\n<color=#b1a592>직접 찍으면 자동 분배가 꺼집니다</color>");
+            if (_cardName.text != GameLanguage.Display(name)) _cardBody.rectTransform.anchoredPosition = Vector2.zero;
             _cardName.text = name;
             _cardBody.text = sb.ToString();
             _cardIcon.enabled = icon;
             _cardWell.enabled = icon;
             if (icon) _cardIcon.sprite = _ui.Catalog.Get(IconFor(n));
             // Without an icon the name and text move up into its place.
-            _cardName.rectTransform.anchoredPosition = new Vector2(icon ? CardX + 94f : CardX + 12f, -74f);
-            _cardName.rectTransform.sizeDelta = new Vector2(icon ? CardW - 124f : CardW - 42f, 40f);
-            _cardBody.rectTransform.anchoredPosition = new Vector2(CardX + 12f, icon ? -156f : -100f);
+            _cardName.rectTransform.anchoredPosition = new Vector2(icon ? CardX + 96f : CardX + 16f, -100f);
+            _cardName.rectTransform.sizeDelta = new Vector2(icon ? CardW - 146f : CardW - 64f, 62f);
+            float bodyY = icon ? 180f : 156f;
+            _descriptionView.anchoredPosition = new Vector2(CardX + 16f, -bodyY);
+            _descriptionView.sizeDelta = new Vector2(CardW - 32f, BodyBottom - bodyY - 16f);
         }
 
         /// <summary>The Korean particle by the last syllable: 받침 → <paramref name="with"/> (이/을/은), none → <paramref name="without"/>.</summary>

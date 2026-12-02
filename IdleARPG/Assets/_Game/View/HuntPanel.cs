@@ -13,28 +13,46 @@ namespace Lanternkeeper.View
     /// </summary>
     public sealed class HuntPanel
     {
-        const float W = 268f, H = 74f;
+        const float W = MinimapView.DockWidth, H = 112f;
+        readonly MinimapView _minimap;
+        bool _docked;
         readonly RectTransform _root;
-        readonly Text _left, _right, _delta;
+        readonly Text[] _values = new Text[4], _trends = new Text[4];
+        readonly Text _delta;
         readonly Queue<(float t, int kills, long xp, int ash)> _samples = new Queue<(float, int, long, int)>();
         float _sampleAt, _deltaFor, _lastDps;
         bool _changed;
         float _prevKpm, _prevXph, _prevAph, _prevDps, _prevAt;
         public bool Visible = true;
 
-        public HuntPanel(UiKit ui)
+        public HuntPanel(UiKit ui, MinimapView minimap)
         {
+            _minimap = minimap;
             _root = UiKit.Rect(ui.Root, "Hunt Panel", 0f, 0f, W, H);
-            _root.anchorMin = _root.anchorMax = _root.pivot = new Vector2(1f, 1f);
-            _root.anchoredPosition = new Vector2(-24f, -204f);
+            _root.anchorMin = _root.anchorMax = _root.pivot = Vector2.one;
+            Place();
+
             var plate = _root.gameObject.AddComponent<Image>();
-            plate.color = new Color(0.03f, 0.02f, 0.03f, 0.62f);
+            plate.color = new Color(0.055f, 0.05f, 0.043f, 0.92f);
             plate.raycastTarget = false;
-            UiKit.Fill(_root, "edge", 0f, 0f, W, 1f, new Color(1f, 0.78f, 0.45f, 0.35f));
-            UiKit.Fill(_root, "edge", 0f, H - 1f, W, 1f, new Color(1f, 0.78f, 0.45f, 0.2f));
-            _left = UiKit.Label(_root, "", 8f, 6f, W / 2f - 8f, H - 12f, 11, TextAnchor.UpperLeft, UiKit.Dim);
-            _right = UiKit.Label(_root, "", W / 2f, 6f, W / 2f - 8f, H - 12f, 11, TextAnchor.UpperRight, UiKit.Ink);
-            _delta = UiKit.Label(_root, "", 0f, H + 2f, W, 16f, 12, TextAnchor.UpperRight, UiKit.Good, title: true);
+            UiKit.Fill(_root, "top edge", 0f, 0f, W, 1f, new Color(0.65f, 0.50f, 0.30f, 0.80f));
+            UiKit.Fill(_root, "bottom edge", 0f, H - 1f, W, 1f, new Color(0.65f, 0.50f, 0.30f, 0.45f));
+            string[] labels = { "분당 처치", "시간당 경험치", "시간당 잿 파편", "초당 피해(예상)" };
+            for (int i = 0; i < labels.Length; i++)
+            {
+                float y = 6f + i * 25f;
+                UiKit.Label(_root, labels[i], 12f, y, 122f, 25f, 15, TextAnchor.MiddleLeft, UiKit.Ink);
+                _values[i] = UiKit.Label(_root, "", 134f, y, 67f, 25f, 17, TextAnchor.MiddleRight, UiKit.Gold);
+                _trends[i] = UiKit.Label(_root, "", 205f, y, 16f, 25f, 14, TextAnchor.MiddleCenter);
+            }
+            _delta = UiKit.Label(_root, "", 0f, H + 2f, W, 23f, 16, TextAnchor.MiddleRight, UiKit.Good);
+        }
+
+        void Place()
+        {
+            _docked = _minimap.Docked;
+            float top = MinimapView.Margin + (_docked ? MinimapView.DockHeight + 6f : 0f);
+            _root.anchoredPosition = new Vector2(-MinimapView.Margin, -top);
         }
 
         /// <summary>A new piece, a card or a level: the next frame says what it did to the damage (a buff's swing does not).</summary>
@@ -48,6 +66,7 @@ namespace Lanternkeeper.View
         public void Update(SimWorld w, float dt, bool show)
         {
             _root.gameObject.SetActive(show && Visible);
+            if (_docked != _minimap.Docked) Place();
             float now = Time.unscaledTime;
             float dps = HeroStats.Dps(w.Hero);
             if (_changed && _lastDps > 0f && Mathf.Abs(dps - _lastDps) / _lastDps >= 0.02f)
@@ -72,78 +91,112 @@ namespace Lanternkeeper.View
             float aph = Mathf.Max(0f, (w.Bag.AshShards - first.ash) / span * 3600f);
             // Arrows against the reading a minute ago.
             if (_prevAt == 0f || now - _prevAt >= 60f) { _prevKpm = kpm; _prevXph = xph; _prevAph = aph; _prevDps = dps; _prevAt = now; }
-            _left.text = "분당 처치\n시간당 경험치\n시간당 잿 파편\n초당 피해(예상)";
-            _right.text = Line(kpm, _prevKpm, kpm.ToString("0")) + "\n" + Line(xph, _prevXph, DamageNumbers.Short(xph))
-                + "\n" + Line(aph, _prevAph, DamageNumbers.Short(aph)) + "\n" + Line(dps, _prevDps, DamageNumbers.Short(dps));
+            SetReading(0, kpm, _prevKpm, kpm.ToString("0"));
+            SetReading(1, xph, _prevXph, DamageNumbers.Short(xph));
+            SetReading(2, aph, _prevAph, DamageNumbers.Short(aph));
+            SetReading(3, dps, _prevDps, DamageNumbers.Short(dps));
         }
 
-        static string Line(float v, float before, string text)
+        void SetReading(int row, float value, float before, string text)
         {
-            string arrow = before <= 0f || Mathf.Abs(v - before) / Mathf.Max(1f, before) < 0.05f ? "  " : v > before ? " <color=#9fd28a>▲</color>" : " <color=#ff8a7a>▼</color>";
-            return "<color=#f2e6cf>" + text + "</color>" + arrow;
+            _values[row].text = value <= 0f ? "0" : text;
+            var trend = _trends[row];
+            trend.text = before <= 0f || Mathf.Abs(value - before) / Mathf.Max(1f, before) < 0.05f
+                ? "" : value > before ? "▲" : "▼";
+            trend.color = value >= before ? UiKit.Good : UiKit.Bad;
         }
     }
 
-    /// <summary>
-    /// 전설 획득 배너 (1122_numbers_loot.md: 전설은 지속 빔 + 상단 배너): a legendary or ★ find shows its name at the top of the
-    /// screen for two seconds, popping in, in its rarity's colour; more than one waits its turn.
-    /// </summary>
+    /// <summary>Starred finds below legendary rarity wait their turn beneath the boss bar.</summary>
     public sealed class LootBanner
     {
+        const float Width = 320f, Top = 82f;
+        const float In = 0.15f, Hold = 1.9f, Out = 0.45f;
+
+        readonly UiKit _ui;
         readonly RectTransform _root;
-        readonly Text _title, _sub;
-        readonly Image _glow;
+        readonly CanvasGroup _group;
+        readonly Text _name, _detail;
+        readonly Image _icon;
         readonly Queue<Item> _queue = new Queue<Item>();
         float _t = -1f;
-        const float In = 0.15f, Hold = 1.9f, Out = 0.45f;
 
         public LootBanner(UiKit ui)
         {
-            _root = UiKit.Rect(ui.Root, "Loot Banner", 0f, 0f, 560f, 54f);
-            _root.anchorMin = _root.anchorMax = new Vector2(0.5f, 1f);
-            _root.pivot = new Vector2(0.5f, 1f);
-            _root.anchoredPosition = new Vector2(0f, -64f);
-            _glow = UiKit.Fill(_root, "glow", -60f, -26f, 680f, 106f, Color.clear);
-            _glow.sprite = UiKit.Glow(ui, 64);
-            UiKit.Fill(_root, "plate", 40f, 4f, 480f, 46f, new Color(0.03f, 0.02f, 0.03f, 0.75f));
-            _title = UiKit.Label(_root, "", 0f, 8f, 560f, 22f, 18, TextAnchor.UpperCenter, UiKit.Gold, title: true);
-            _sub = UiKit.Label(_root, "", 0f, 31f, 560f, 14f, 11, TextAnchor.UpperCenter, UiKit.Dim);
+            _ui = ui;
+            _root = UiKit.Rect(ui.Root, "Starred drop", 0f, Top, Width, 0f);
+            _root.anchorMin = _root.anchorMax = _root.pivot = new Vector2(0.5f, 1f);
+            _root.SetAsFirstSibling();
+            _group = _root.gameObject.AddComponent<CanvasGroup>();
+            _group.blocksRaycasts = false;
+            var plate = _root.gameObject.AddComponent<Image>();
+            plate.color = new Color(0.065f, 0.052f, 0.048f, 0.94f);
+            plate.raycastTarget = false;
+
+            var layout = _root.gameObject.AddComponent<VerticalLayoutGroup>();
+            layout.padding = new RectOffset(64, 12, 8, 10);
+            layout.spacing = 2f;
+            layout.childControlWidth = layout.childControlHeight = true;
+            layout.childForceExpandWidth = true;
+            layout.childForceExpandHeight = false;
+            _root.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            var iconFrame = ui.Sprite(_root, "ui/ui2_cell", 10f, 0f, 44f, 44f, sliced: true);
+            iconFrame.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            var cell = iconFrame.rectTransform;
+            cell.anchorMin = cell.anchorMax = cell.pivot = new Vector2(0f, 0.5f);
+            _icon = ui.Sprite(cell, "ui/dot", 4f, 4f, 36f, 36f);
+            _detail = UiKit.Label(_root, "", 0f, 0f, 0f, 0f, 15, color: UiKit.Gold);
+            _name = UiKit.Label(_root, "", 0f, 0f, 0f, 0f, 21, title: true);
             _root.gameObject.SetActive(false);
         }
 
         public void OnTick(List<SimEvent> events)
         {
             foreach (var ev in events)
-                // 11-24: a legendary or unique has its own card (LootReveal); the banner keeps the ★ finds under them.
-                if (ev.Type == SimEventType.Drop && ev.Item != null && ItemStyle.IsJackpot(ev.Item) && ev.Item.Rarity < Rarity.Legendary && _queue.Count < 3) _queue.Enqueue(ev.Item);
+                if (ev.Type == SimEventType.Drop && ev.Item != null && ev.Item.GreaterCount > 0 &&
+                    ev.Item.Rarity < Rarity.Legendary && _queue.Count < 3)
+                    _queue.Enqueue(ev.Item);
         }
 
-        public void Update(float dt)
+        public void Update(float dt, bool hidden)
         {
+            if (hidden)
+            {
+                _root.gameObject.SetActive(false);
+                return;
+            }
             if (_t < 0f)
             {
                 if (_queue.Count == 0) return;
                 var item = _queue.Dequeue();
-                var col = ItemStyle.Color(item.Rarity);
-                int stars = item.GreaterCount;
-                _title.text = "<color=" + ItemStyle.Hex(item.Rarity) + ">" + (stars > 0 ? new string('★', stars) + " " : "") + item.Name + "</color>";
-                _sub.text = ItemStyle.RarityName(item.Rarity) + " 획득";
-                _glow.color = new Color(col.r, col.g, col.b, 0f);
+                _icon.sprite = _ui.Catalog.Get(ItemStyle.Icon(item));
+                _name.text = item.Name;
+                _name.color = ItemStyle.Color(item.Rarity);
+                _detail.text = ItemStyle.RarityName(item.Rarity) + "   " + new string('★', item.GreaterCount);
                 _t = 0f;
-                _root.gameObject.SetActive(true);
-                _root.SetSiblingIndex(0); // under every window (11-24: it printed over a window's title)
             }
+            _root.gameObject.SetActive(true);
             _t += dt;
-            float a = _t < In ? _t / In : _t < In + Hold ? 1f : 1f - (_t - In - Hold) / Out;
-            float pop = _t < In ? Mathf.Lerp(1.25f, 1f, _t / In) : 1f;
-            _root.localScale = new Vector3(pop, pop, 1f);
-            foreach (var g in _root.GetComponentsInChildren<Graphic>())
+            if (_t >= In + Hold + Out)
             {
-                var c = g.color;
-                c.a = g == _glow ? 0.45f * a : g is Text ? a : 0.75f * a;
-                g.color = c;
+                _root.gameObject.SetActive(false);
+                _t = -1f;
+                return;
             }
-            if (_t >= In + Hold + Out) { _t = -1f; _root.gameObject.SetActive(false); }
+            float entry = Mathf.Clamp01(_t / In);
+            _group.alpha = Mathf.Min(entry, (In + Hold + Out - _t) / Out);
+
+            float screenWidth = _ui.Size.x;
+            float left = Mathf.Min(352f, screenWidth * 0.31f) + 28f;
+            float right = screenWidth - MinimapView.Margin - MinimapView.DockWidth - 12f;
+            float room = right - left;
+            bool belowSidePanels = room < 190f;
+            float width = belowSidePanels ? Mathf.Min(Width, screenWidth - 32f) : Mathf.Min(Width, room);
+            float center = belowSidePanels ? screenWidth * 0.5f
+                : Mathf.Clamp(screenWidth * 0.5f, left + width * 0.5f, right - width * 0.5f);
+            _root.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, width);
+            _root.anchoredPosition = new Vector2(center - screenWidth * 0.5f, -(belowSidePanels ? 284f : Top) + (1f - entry) * 4f);
         }
     }
 }

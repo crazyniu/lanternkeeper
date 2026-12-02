@@ -44,16 +44,12 @@ namespace Lanternkeeper.View
             UpdateScale();
         }
 
-        /// <summary>
-        /// Scale in half steps from the window size: 720p → ×1, 1080p → ×1.5, 1440p → ×2, 2160p → ×3, so the panel area
-        /// is never under 1280×720. 점검 11-22: whole steps from 960×540 gave a 1080p full screen ×2 and a 960×540 area,
-        /// and the inventory and character windows (590 tall) ran off it.
-        /// </summary>
+        /// <summary>Scale the complete desktop layout to the available game view.</summary>
         public float Scale => _scaler.scaleFactor;
 
         public void UpdateScale()
         {
-            float s = Mathf.Max(1f, Mathf.Floor(2f * Mathf.Min(Screen.height / RefHeight, Screen.width / RefWidth)) / 2f);
+            float s = Mathf.Min(Screen.height / RefHeight, Screen.width / RefWidth);
             if (!Mathf.Approximately(_scaler.scaleFactor, s)) _scaler.scaleFactor = s;
         }
 
@@ -112,7 +108,7 @@ namespace Lanternkeeper.View
             TextAnchor align = TextAnchor.UpperLeft, Color? color = null, bool title = false, bool initialOnly = false)
         {
             var t = Rect(parent, "text", x, y, w, h).gameObject.AddComponent<LocalizedLabel>();
-            t.Configure(title ? UiFont.Title : UiFont.Body, initialOnly);
+            t.Configure(title, initialOnly);
             t.fontSize = size;
             t.alignment = align;
             t.color = color ?? Ink;
@@ -126,6 +122,29 @@ namespace Lanternkeeper.View
             sh.effectColor = new Color(0f, 0f, 0f, 0.85f);
             sh.effectDistance = new Vector2(1f, -1f);
             return t;
+        }
+
+        /// <summary>A vertical reading area. Children supply their preferred height after wrapping to the column.</summary>
+        public static ScrollRect ReadingColumn(Transform parent, string name, float x, float y, float w, float h, int padding = 0)
+        {
+            var viewport = Rect(parent, name, x, y, w, h);
+            viewport.gameObject.AddComponent<Image>().color = Color.clear;
+            viewport.gameObject.AddComponent<RectMask2D>();
+            var scroll = viewport.gameObject.AddComponent<ScrollRect>();
+            scroll.viewport = viewport;
+            scroll.horizontal = false;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+            scroll.scrollSensitivity = 32f;
+            var content = Rect(viewport, "content", 0f, 0f, 0f, 0f);
+            content.anchorMax = Vector2.one;
+            var layout = content.gameObject.AddComponent<VerticalLayoutGroup>();
+            layout.padding = new RectOffset(padding, padding, padding, padding);
+            layout.spacing = 6f;
+            layout.childControlWidth = layout.childControlHeight = true;
+            layout.childForceExpandHeight = false;
+            content.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            scroll.content = content;
+            return scroll;
         }
 
         /// <summary>A framed window: sliced ornate frame, dark body, title, close X (calls <paramref name="onClose"/>).</summary>
@@ -154,19 +173,11 @@ namespace Lanternkeeper.View
             var body = win.gameObject.AddComponent<Image>();
             body.color = new Color(0.035f, 0.032f, 0.045f, 1f); // opaque: HDR-bright damage numbers showed through even 2%
             body.raycastTarget = true; // the window swallows clicks meant for the world under it
-            // 희승 11-22 (시안 7): every window in the bone-and-wax frame once it is drawn; the older frames stay as fallbacks.
-            string key = Catalog.Has(BoneFrame) ? BoneFrame : frameKey != null && Catalog.Has(frameKey) ? frameKey : UiFrame.Window;
-            bool bone = key == BoneFrame;
-            // The bone frame's wax hangs from its top edge: it sits higher, so the drips fall over the window's rim rather
-            // than over the title, and its edges repeat (stretched, the drips smeared into blocks).
-            var frame = bone ? Sprite(win, key, -8f, -16f, w + 16f, h + 24f, sliced: true) : Sprite(win, key, -4f, -4f, w + 8f, h + 8f, sliced: true);
-            frame.preserveAspect = false;
-            if (bone) { frame.type = Image.Type.Tiled; frame.fillCenter = false; } // the art's inside is not quite empty
-            Fill(win, "title band", 4f, 4f, w - 8f, 26f, new Color(1f, 0.85f, 0.55f, 0.06f));
-            // Inside its band (critique 7 P0: the 고운바탕 title's taller glyphs ran past the band into the body).
-            titleText = Label(win, title, 12f, 7f, w - 60f, 22f, 16, TextAnchor.UpperLeft, Gold, title: true);
-            var close = Button(win, "×", w - 28f, 5f, 20f, 18f, onClose);
-            close.GetComponentInChildren<Text>().fontSize = 12;
+            Fill(win, "rim", 0f, 0f, w, 2f, new Color(0.68f, 0.48f, 0.25f));
+            Fill(win, "header", 0f, 2f, w, 31f, new Color(0.17f, 0.13f, 0.10f));
+            titleText = Label(win, title, 16f, 2f, w - 64f, 31f, 21, TextAnchor.MiddleLeft, Gold, title: true);
+            var close = Button(win, "×", w - 36f, 3f, 30f, 27f, onClose);
+            close.GetComponentInChildren<Text>().fontSize = 22;
             return win;
         }
 
@@ -178,51 +189,26 @@ namespace Lanternkeeper.View
         {
             var rt = Rect(parent, "button " + text, x, y, w, h);
             var img = rt.gameObject.AddComponent<Image>();
-            bool ornate = h >= 32f;
-            if (ornate)
-            {
-                img.sprite = Catalog.Get("ui/ui_button_normal");
-                img.type = Image.Type.Sliced;
-            }
-            else
-            {
-                img.color = Color.white; // tinted by the button's colour states below
-                var edge = new Color(0.62f, 0.5f, 0.34f, 0.55f);
-                Fill(rt, "edge", 0f, 0f, w, 1f, edge);
-                Fill(rt, "edge", 0f, h - 1f, w, 1f, edge);
-                Fill(rt, "edge", 0f, 0f, 1f, h, edge);
-                Fill(rt, "edge", w - 1f, 0f, 1f, h, edge);
-            }
             var b = rt.gameObject.AddComponent<Button>();
-            if (ornate)
-            {
-                b.transition = Selectable.Transition.SpriteSwap;
-                var st = b.spriteState;
-                st.pressedSprite = Catalog.Get("ui/ui_button_pressed");
-                st.highlightedSprite = Catalog.Get("ui/ui_button_normal");
-                b.spriteState = st;
-            }
-            else
-            {
-                b.transition = Selectable.Transition.ColorTint;
-                var cb = b.colors;
-                cb.normalColor = new Color(0.09f, 0.08f, 0.075f, 0.95f);
-                cb.highlightedColor = new Color(0.2f, 0.16f, 0.11f, 0.98f);
-                cb.selectedColor = cb.normalColor;
-                cb.pressedColor = new Color(0.05f, 0.045f, 0.04f, 1f);
-                cb.fadeDuration = 0.06f;
-                b.colors = cb;
-            }
+            b.targetGraphic = img;
+            var colors = b.colors;
+            colors.normalColor = new Color(0.15f, 0.13f, 0.12f);
+            colors.highlightedColor = new Color(0.28f, 0.23f, 0.17f);
+            colors.selectedColor = colors.normalColor;
+            colors.pressedColor = new Color(0.10f, 0.085f, 0.075f);
+            colors.disabledColor = new Color(0.095f, 0.09f, 0.085f);
+            colors.fadeDuration = 0.06f;
+            b.colors = colors;
             b.navigation = new Navigation { mode = Navigation.Mode.None };
             b.onClick.AddListener(() => Clicked?.Invoke()); // the GUI's click sound
             if (onClick != null) b.onClick.AddListener(() => onClick());
-            Label(rt, text, 0f, 0f, w, h, 12, TextAnchor.MiddleCenter);
+            Label(rt, text, 0f, 0f, w, h, h >= 24f ? 16 : 14, TextAnchor.MiddleCenter);
             return b;
         }
 
         // ---------- palette ----------
         public static readonly Color Ink = new Color(0.9f, 0.87f, 0.8f);
-        public static readonly Color Dim = new Color(0.58f, 0.55f, 0.5f);
+        public static readonly Color Dim = new Color(0.76f, 0.72f, 0.66f);
         public static readonly Color Gold = new Color(1f, 0.83f, 0.5f);
         public static readonly Color Good = new Color(0.45f, 0.95f, 0.5f);
         public static readonly Color Bad = new Color(1f, 0.42f, 0.38f);

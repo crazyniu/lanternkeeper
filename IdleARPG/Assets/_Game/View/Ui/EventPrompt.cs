@@ -4,90 +4,105 @@ using UnityEngine.UI;
 
 namespace Lanternkeeper.View
 {
-    /// <summary>
-    /// 이벤트방 선택 (UX plan D7): the offered event as a small box at the right middle, over any open window — its three
-    /// options as buttons (also keys 1·2·3), the default marked, and a bar for the seconds left before the default is
-    /// taken. It was a line of world text under the hero that any window covered.
-    /// </summary>
+    /// <summary>A timed room choice in the hunt statistics slot below the map.</summary>
     public sealed class EventPrompt
     {
-        const float W = 300f, Row = 26f;
-        readonly RectTransform _box;
-        readonly Text _title, _foot;
+        const float Width = MinimapView.DockWidth, Inset = 10f;
+        readonly MinimapView _map;
+        readonly RectTransform _box, _track, _timeLeft;
+        readonly Text _title, _countdown;
         readonly Button[] _buttons = new Button[3];
         readonly Text[] _labels = new Text[3];
-        readonly Image _barFill, _edge;
-        SimWorld _world;
         SimWorld.OfferedEvent _shown;
-        int _secsShown = -1;
+        int _seconds;
+        bool _chinese;
 
-        public EventPrompt(UiKit ui)
+        public bool Visible => _box.gameObject.activeSelf;
+
+        public EventPrompt(UiKit ui, SimWorld world, MinimapView map)
         {
-            _box = UiKit.Rect(ui.Root, "Event Prompt", 0f, 0f, W, 60f);
-            _box.anchorMin = _box.anchorMax = new Vector2(1f, 0.5f);
-            _box.pivot = new Vector2(1f, 0.5f);
-            _box.anchoredPosition = new Vector2(-16f, 40f);
+            _map = map;
+            _box = UiKit.Rect(ui.Root, "Event Prompt", 0f, 0f, Width, 0f);
+            _box.anchorMin = _box.anchorMax = _box.pivot = Vector2.one;
             var back = _box.gameObject.AddComponent<Image>();
-            back.color = new Color(0.04f, 0.03f, 0.03f, 0.94f);
-            _edge = UiKit.Fill(_box, "edge", 0f, 0f, 3f, 60f, new Color(1f, 0.8f, 0.4f, 0.9f));
-            _title = UiKit.Label(_box, "", 14f, 8f, W - 24f, 18f, 14, TextAnchor.UpperLeft, UiKit.Gold, title: true);
-            for (int i = 0; i < 3; i++)
+            back.color = new Color(0.065f, 0.052f, 0.048f, 0.96f);
+            UiKit.Fill(_box, "brass edge", 0f, 0f, Width, 2f, new Color(0.75f, 0.55f, 0.28f));
+            _title = UiKit.Label(_box, "", Inset, 8f, Width - 2f * Inset, 28f, 20, color: UiKit.Gold, title: true);
+
+            for (int i = 0; i < _buttons.Length; i++)
             {
-                int index = i;
-                _buttons[i] = ui.Button(_box, "", 12f, 32f + i * Row, W - 24f, Row - 4f, () => { if (_world != null) _world.ChooseEvent(index); });
-                _labels[i] = _buttons[i].GetComponentInChildren<Text>();
-                _labels[i].alignment = TextAnchor.MiddleLeft;
-                _labels[i].supportRichText = true;
+                int choice = i;
+                float rowWidth = Width - 2f * Inset;
+                var button = _buttons[i] = ui.Button(_box, "", Inset, 0f, rowWidth, 36f, () => world.ChooseEvent(choice));
+                var label = _labels[i] = button.GetComponentInChildren<Text>();
+                label.fontSize = 16;
+                label.alignment = TextAnchor.MiddleLeft;
+                label.rectTransform.anchorMin = Vector2.zero;
+                label.rectTransform.anchorMax = Vector2.one;
+                label.rectTransform.offsetMin = new Vector2(34f, 0f);
+                label.rectTransform.offsetMax = new Vector2(-12f, 0f);
+                var key = UiKit.Label(button.transform, (i + 1).ToString(), 9f, 0f, 19f, 0f, 15, TextAnchor.MiddleCenter, UiKit.Gold);
+                key.rectTransform.anchorMin = Vector2.zero;
             }
-            UiKit.Fill(_box, "bar back", 12f, 0f, W - 24f, 3f, new Color(0f, 0f, 0f, 0.7f));
-            _barFill = UiKit.Fill(_box, "bar", 12f, 0f, W - 24f, 3f, new Color(1f, 0.8f, 0.4f, 0.9f));
-            _foot = UiKit.Label(_box, "", 12f, 0f, W - 24f, 14f, 12, TextAnchor.UpperLeft, UiKit.Dim);
+
+            _countdown = UiKit.Label(_box, "", Inset, 0f, Width - 2f * Inset, 24f, 15,
+                TextAnchor.MiddleRight, new Color(0.84f, 0.80f, 0.74f));
+            _track = UiKit.Fill(_box, "timer track", Inset, 0f, Width - 2f * Inset, 3f,
+                new Color(0.24f, 0.20f, 0.16f)).rectTransform;
+            _timeLeft = UiKit.Fill(_track, "time left", 0f, 0f, 0f, 0f, UiKit.Gold).rectTransform;
+            _timeLeft.anchorMin = Vector2.zero;
             _box.gameObject.SetActive(false);
         }
 
-        /// <summary>Each frame: shown while an event waits and nothing covers the screen (augment cards keep the centre first).</summary>
         public void Render(SimWorld world, bool hidden)
         {
-            _world = world;
-            var p = world.PendingEvent;
-            if (p == null || hidden || world.Hero.AugOffer != null)
+            var offer = world.PendingEvent;
+            if (hidden || offer == null)
             {
-                if (_box.gameObject.activeSelf) _box.gameObject.SetActive(false);
+                if (Visible) _box.gameObject.SetActive(false);
                 _shown = null;
                 return;
             }
-            if (!_box.gameObject.activeSelf) _box.gameObject.SetActive(true);
-            if (_box.GetSiblingIndex() != _box.parent.childCount - 1) _box.SetAsLastSibling(); // over any window
-            float left = Mathf.Max(0f, (p.DeadlineTick - world.TickCount) * SimWorld.Dt);
-            int secs = Mathf.CeilToInt(left);
-            float full = SimWorld.EventDecisionTicks * SimWorld.Dt;
-            _barFill.rectTransform.sizeDelta = new Vector2(Mathf.Round((W - 24f) * Mathf.Clamp01(left / full)), 3f);
-            if (p == _shown && secs == _secsShown) return;
-            if (p != _shown) Layout(p);
-            _shown = p;
-            _secsShown = secs;
-            _foot.text = "누르거나 1·2·3 · " + secs + "초 뒤 기본값";
+
+            int ticks = offer.DeadlineTick - world.TickCount;
+            int seconds = Mathf.CeilToInt(ticks * SimWorld.Dt);
+            if (!Visible) _box.gameObject.SetActive(true);
+            float top = MinimapView.Margin + (_map.Docked ? MinimapView.DockHeight + 6f : 0f);
+            _box.anchoredPosition = new Vector2(-MinimapView.Margin, -top);
+            _timeLeft.anchorMax = new Vector2(Mathf.Clamp01((float)ticks / SimWorld.EventDecisionTicks), 1f);
+            if (_shown != offer || _chinese != GameLanguage.Chinese)
+            {
+                Layout(offer);
+                _seconds = -1;
+                _shown = offer;
+                _chinese = GameLanguage.Chinese;
+            }
+            if (seconds == _seconds) return;
+            _seconds = seconds;
+            _countdown.text = seconds + "초 뒤 기본값";
         }
 
-        void Layout(SimWorld.OfferedEvent p)
+        void Layout(SimWorld.OfferedEvent offer)
         {
-            _title.text = p.Title;
-            int n = Mathf.Min(3, p.Options.Length);
-            for (int i = 0; i < 3; i++)
+            _title.text = offer.Title;
+            float y = 16f + Mathf.Ceil(_title.preferredHeight);
+            for (int i = 0; i < _buttons.Length; i++)
             {
-                bool on = i < n;
-                _buttons[i].gameObject.SetActive(on);
-                if (!on) continue;
-                bool def = i == p.Default;
-                _labels[i].text = "  [" + (i + 1) + "] " + p.Options[i] + (def ? "  <color=#8a8178>기본</color>" : "");
-                _labels[i].color = def ? UiKit.Gold : UiKit.Ink;
+                var button = _buttons[i];
+                button.gameObject.SetActive(i < offer.Options.Length);
+                if (i >= offer.Options.Length) continue;
+                bool automatic = i == offer.Default;
+                var label = _labels[i];
+                label.text = offer.Options[i] + (automatic ? "   <color=#e8bc73>기본 선택</color>" : "");
+                float height = Mathf.Max(36f, Mathf.Ceil(label.preferredHeight) + 12f);
+                var row = (RectTransform)button.transform;
+                row.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, height);
+                row.anchoredPosition = new Vector2(Inset, -y);
+                y += height + 4f;
             }
-            float barY = 32f + n * Row + 4f;
-            _barFill.rectTransform.anchoredPosition = new Vector2(12f, -barY);
-            ((RectTransform)_barFill.transform.parent.Find("bar back")).anchoredPosition = new Vector2(12f, -barY);
-            _foot.rectTransform.anchoredPosition = new Vector2(12f, -(barY + 8f));
-            _box.sizeDelta = new Vector2(W, barY + 28f);
-            _edge.rectTransform.sizeDelta = new Vector2(3f, barY + 28f);
+            _countdown.rectTransform.anchoredPosition = new Vector2(Inset, -y);
+            _track.anchoredPosition = new Vector2(Inset, -y - 26f);
+            _box.sizeDelta = new Vector2(Width, y + 38f);
         }
     }
 }
