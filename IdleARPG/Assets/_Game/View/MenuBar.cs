@@ -50,9 +50,9 @@ namespace Lanternkeeper.View
                 tm.anchor = TextAnchor.MiddleCenter;
                 tm.richText = true;
                 tm.color = new Color(0.92f, 0.86f, 0.76f);
-                tm.text = Buttons[i].label + " <color=#8a8178>" + Buttons[i].key + "</color>";
                 go.GetComponent<MeshRenderer>().sharedMaterial = font.material;
                 go.GetComponent<MeshRenderer>().sortingOrder = 32041;
+                tm.SetLocalizedText(Buttons[i].label + " <color=#8a8178>" + Buttons[i].key + "</color>");
                 _text[i] = tm;
             }
         }

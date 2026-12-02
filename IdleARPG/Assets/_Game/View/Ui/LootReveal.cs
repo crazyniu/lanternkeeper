@@ -171,13 +171,13 @@ namespace Lanternkeeper.View
             _name.text = it.Name;
             _name.color = c;
             var b = ItemData.Base(it.BaseId);
-            _base.text = (b != null ? b.Name + " · " : "") + "아이템 레벨 " + it.Ilvl;
+            string baseText = (b != null ? b.Name + " · " : "") + "아이템 레벨 " + it.Ilvl;
             var ess = string.IsNullOrEmpty(it.EssenceId) ? null : ItemData.Essence(it.EssenceId);
             _power.text = ess != null ? (unique ? "고유 효과: " : "전설 효과: ") + ess.Text : "";
             // A unique's lore line under its name's facts, as D2 told it (11-24 UniqueDef.Flavor).
             var u = unique && !string.IsNullOrEmpty(it.UniqueId) ? ItemData.Unique(it.UniqueId) : null;
             bool lore = u != null && !string.IsNullOrEmpty(u.Flavor);
-            if (lore) _base.text += "\n<color=#9a8a6a>“" + u.Flavor + "”</color>";
+            _base.text = lore ? baseText + "\n<color=#9a8a6a>“" + u.Flavor + "”</color>" : baseText;
             float extra = lore ? 17f : 0f; // the lore line pushes the power and the verdict down, the card grows
             _power.rectTransform.anchoredPosition = new Vector2(112f, -(76f + extra));
             _verdict.rectTransform.anchoredPosition = new Vector2(112f, -(H - 56f + extra));

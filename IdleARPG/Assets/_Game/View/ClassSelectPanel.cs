@@ -65,6 +65,7 @@ namespace Lanternkeeper.View
             var veil = _root.gameObject.AddComponent<Image>();
             veil.color = new Color(0.01f, 0.008f, 0.012f, 0.95f);
             var box = UiKit.Centered(_root, "cards", 4 * CardW + 3 * Gap, CardH + 170f);
+            ui.Button(box, "한국어 / 中文", box.sizeDelta.x - 110f, 0f, 110f, 22f, GameLanguage.Toggle);
             UiKit.Label(box, "직업 선택", 0f, 0f, box.sizeDelta.x, 22f, 16, TextAnchor.UpperCenter, UiKit.Gold, title: true);
             UiKit.Label(box, "클릭하거나 1~4로 선택하세요. 직업마다 캐릭터가 개별 저장되며, 설정(Esc)에서 언제든 변경할 수 있습니다.",
                 0f, 28f, box.sizeDelta.x, 14f, 12, TextAnchor.UpperCenter, UiKit.Dim);

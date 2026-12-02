@@ -109,10 +109,10 @@ namespace Lanternkeeper.View
 
         /// <summary>Galmuri text. <paramref name="size"/> 12 is body, 16 the bold title size.</summary>
         public static Text Label(Transform parent, string text, float x, float y, float w, float h, int size = 12,
-            TextAnchor align = TextAnchor.UpperLeft, Color? color = null, bool title = false)
+            TextAnchor align = TextAnchor.UpperLeft, Color? color = null, bool title = false, bool initialOnly = false)
         {
-            var t = Rect(parent, "text", x, y, w, h).gameObject.AddComponent<Text>();
-            t.font = title ? UiFont.Title : UiFont.Body;
+            var t = Rect(parent, "text", x, y, w, h).gameObject.AddComponent<LocalizedLabel>();
+            t.Configure(title ? UiFont.Title : UiFont.Body, initialOnly);
             t.fontSize = size;
             t.alignment = align;
             t.color = color ?? Ink;

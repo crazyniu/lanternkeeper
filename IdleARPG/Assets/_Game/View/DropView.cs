@@ -81,7 +81,7 @@ namespace Lanternkeeper.View
             d.Icon.enabled = d.Beam.enabled = d.Pool.enabled = true;
             d.Core.enabled = d.Jackpot;
             int stars = item.GreaterCount;
-            d.Name.text = item.Rarity >= Rarity.Rare ? (stars > 0 ? new string('★', stars) + " " : "") + item.Name : "";
+            d.Name.SetLocalizedText(item.Rarity >= Rarity.Rare ? (stars > 0 ? new string('★', stars) + " " : "") + item.Name : "");
             d.Name.color = ItemStyle.Color(item.Rarity);
             d.NameMr.enabled = d.Plate.enabled = item.Rarity >= Rarity.Rare;
             d.NameMr.ResetBounds(); // the band is sized from these bounds

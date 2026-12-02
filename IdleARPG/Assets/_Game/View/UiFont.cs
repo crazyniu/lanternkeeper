@@ -41,7 +41,7 @@ namespace Lanternkeeper.View
         public static Font Bold => _bold ??= Load(Set == 0 ? "Fonts/NanumMyeongjo-Bold" : Set == 1 ? "Fonts/GowunBatang-Bold" : "Fonts/Galmuri11-Bold");
         public static Font Title => _title ??= Load(Pixel ? "Fonts/Galmuri14" : "Fonts/GowunBatang-Bold");
 
-        static Font Load(string path)
+        internal static Font Load(string path)
         {
             var f = Resources.Load<Font>(path);
             if (f == null) return Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");

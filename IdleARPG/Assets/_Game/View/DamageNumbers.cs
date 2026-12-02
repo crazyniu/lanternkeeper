@@ -138,7 +138,9 @@ namespace Lanternkeeper.View
                 if (m.T >= m.Life || m.T > MergeWindow || m.OnHero != onHero) continue;
                 if (m.Target != target) continue; // 11-24: each monster keeps its own number (a pack no longer sums into one)
                 m.Value += value;
-                m.Text.text = m.Shadow.text = Short(m.Value);
+                string mergedAmount = Short(m.Value);
+                m.Text.SetLocalizedText(mergedAmount);
+                m.Shadow.SetLocalizedText(mergedAmount);
                 if (big && !m.Big) { m.Big = true; m.Color = color; m.Life = 0.95f; m.Drift.y = 0.9f; }
                 m.Size = SizeFor(m.Value, m.Big); // the running total grows its number
                 // Pop again and restart the rise from where it stands (stretching Life made it sink back).
@@ -165,7 +167,9 @@ namespace Lanternkeeper.View
             n.OnHero = onHero;
             n.Value = value;
             n.Pop = 0f;
-            n.Text.text = n.Shadow.text = Short(value);
+            string amount = Short(value);
+            n.Text.SetLocalizedText(amount);
+            n.Shadow.SetLocalizedText(amount);
             n.Big = big;
             n.Size = SizeFor(value, big);
             n.Color = color;

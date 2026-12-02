@@ -364,7 +364,7 @@ namespace Lanternkeeper.View
                 if (live != null)
                 {
                     live.Count += n;
-                    live.Text.text = $"{name} ×{live.Count}";
+                    live.Text.SetLocalizedText($"{name} ×{live.Count}");
                     live.Life = Mathf.Max(live.Life, live.T + 0.6f);
                     continue;
                 }
@@ -383,7 +383,7 @@ namespace Lanternkeeper.View
                     if (_tickChainMax > chain.Count)
                     {
                         chain.Count = _tickChainMax;
-                        chain.Text.text = _tickChainMax >= 5 ? $"연쇄 ×{_tickChainMax}!" : $"연쇄 {_tickChainMax}";
+                        chain.Text.SetLocalizedText(_tickChainMax >= 5 ? $"연쇄 ×{_tickChainMax}!" : $"연쇄 {_tickChainMax}");
                         chain.Color = _tickChainMax >= 8 ? new Color(1f, 0.95f, 0.6f) : _tickChainMax >= 5 ? new Color(1f, 0.75f, 0.3f) : new Color(1f, 0.6f, 0.3f);
                     }
                     chain.Life = Mathf.Max(chain.Life, chain.T + 0.5f);
@@ -479,7 +479,7 @@ namespace Lanternkeeper.View
             if (live != null)
             {
                 live.Count++;
-                live.Text.text = text + "  ×" + live.Count;
+                live.Text.SetLocalizedText(text + "  ×" + live.Count);
                 live.Color = color;
                 live.Pos = pos; // follows the hero, who walked on since the last one
                 live.Life = Mathf.Max(live.Life, live.T + life); // stays up longer; no pop, no drop
@@ -517,7 +517,7 @@ namespace Lanternkeeper.View
                 l = new Label { Text = tm, Mr = mr };
                 _labels.Add(l);
             }
-            l.Text.text = text;
+            l.Text.SetLocalizedText(text);
             l.Text.characterSize = big ? 0.08f : 0.055f;
             l.Color = color;
             l.Pos = pos; l.T = 0f; l.Life = life; l.Rise = rise; l.Pop = pop; l.Key = null; l.Count = 0;

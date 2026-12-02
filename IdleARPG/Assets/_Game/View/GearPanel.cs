@@ -138,7 +138,7 @@ namespace Lanternkeeper.View
                     var chip = UiKit.Fill(_runePage, "chip", x + c * 14f, y + 11f, 12f, 12f, Color.white);
                     chip.sprite = UiKit.Disc(_ui, 12, 0);
                     _wordChip[w][c] = chip;
-                    _wordChipText[w][c] = UiKit.Label(chip.transform, Runes.Name(def.Recipe[c]).Substring(0, 1), 0f, 0f, 12f, 12f, 8, TextAnchor.MiddleCenter, Color.black);
+                    _wordChipText[w][c] = UiKit.Label(chip.transform, Runes.Name(def.Recipe[c]), 0f, 0f, 12f, 12f, 8, TextAnchor.MiddleCenter, Color.black, initialOnly: true);
                     _wordChipText[w][c].GetComponent<Shadow>().enabled = false;
                 }
                 int captured = w;
@@ -842,7 +842,7 @@ namespace Lanternkeeper.View
         {
             var s = _world.LastAutoSwap;
             if (s == null) return "직전 교체 되돌리기";
-            string now = s.New.Name, was = s.Old != null ? s.Old.Name : "빈 칸";
+            string now = GameLanguage.Display(s.New.Name), was = GameLanguage.Display(s.Old != null ? s.Old.Name : "빈 칸");
             string text = "되돌리기: " + now + " → " + was;
             for (int n = Mathf.Max(now.Length, was.Length); n >= 2; n--)
             {

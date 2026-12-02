@@ -67,8 +67,8 @@ namespace Lanternkeeper.View
         public void Death(int deaths, bool retreat = false)
         {
             Begin(new Color(0.12f, 0.01f, 0.01f), 1.3f, 2.4f, true);
-            _text.text = "등불이 꺼졌다";
-            _sub.text = (retreat ? "한 구역 후퇴하여 정비합니다" : "구역 처음으로 복귀합니다") + " · 장비는 유지" + (deaths > 1 ? "   (" + deaths + "회차)" : "");
+            _text.SetLocalizedText("등불이 꺼졌다");
+            _sub.SetLocalizedText((retreat ? "한 구역 후퇴하여 정비합니다" : "구역 처음으로 복귀합니다") + " · 장비는 유지" + (deaths > 1 ? "   (" + deaths + "회차)" : ""));
         }
 
         void Begin(Color c, float hold, float life, bool death)

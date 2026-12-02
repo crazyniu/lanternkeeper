@@ -194,13 +194,17 @@ namespace Lanternkeeper.View
             if (_hasIcon) _icon.sprite = _catalog.Get(icon);
             // Two or three syllables alone look lost in the band: set them wide, the way a title card does.
             string name = skill.Name.Length <= 3 && skill.Name.IndexOf(' ') < 0 ? string.Join<char>(" ", skill.Name) : skill.Name;
-            for (int i = 0; i < 2; i++) _name[i].text = _shadow[i].text = name;
-            _nameW = Advance(UiFont.Title, name, FontPx) + 1f;
+            for (int i = 0; i < 2; i++)
+            {
+                _name[i].SetLocalizedText(name);
+                _shadow[i].SetLocalizedText(name);
+            }
+            _nameW = Advance(_name[0].font, _name[0].text, FontPx) + 1f;
             // What it does, in the full cut-in only (the plate stays a name).
             string line = null;
             _hasSub = _full && Lines.TryGetValue(skill.Id, out line);
-            _sub.text = _hasSub ? line : "";
-            _subW = _hasSub ? Advance(UiFont.Body, line, SubPx) : 0f; // in its own pixels; Layout says how big one is
+            _sub.SetLocalizedText(_hasSub ? line : "");
+            _subW = _hasSub ? Advance(_sub.font, _sub.text, SubPx) : 0f; // in its own pixels; Layout says how big one is
             // One accent besides ink, bone and gold: the skill's element (ember orange when it has none).
             _accent = skill.Elem == Element.None ? Ember : FxView.ElementColor(skill.Elem);
             _t = 0f;

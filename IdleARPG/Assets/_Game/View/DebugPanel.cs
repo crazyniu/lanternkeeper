@@ -121,7 +121,7 @@ namespace Lanternkeeper.View
             sb.Append("<color=#ffd38a>[8]</color>  전설 장비 3개\n");
             sb.Append("<color=#ffd38a>[9]</color>  고리 스킬 숙련 +5\n");
             sb.Append("<color=#ffd38a>[P]</color>  후반 미리보기 (저장 안 함, 다시 켜면 원래대로)");
-            _text.text = sb.ToString();
+            _text.SetLocalizedText(sb.ToString());
         }
     }
 }

@@ -274,7 +274,7 @@ namespace Lanternkeeper.View
                 hover.enabled = false;
                 string icon = Menu[i].icon;
                 if (icon != null && ui.Catalog.Has(icon)) ui.Sprite(back.transform, icon, -1f, -1f, 32f, 32f); // 32 px art 1:1, its empty margin over the edge
-                else UiKit.Label(back.transform, Menu[i].label.Substring(0, 1), 0f, 0f, B, B, 12, TextAnchor.MiddleCenter, UiKit.Gold, title: true);
+                else UiKit.Label(back.transform, Menu[i].label, 0f, 0f, B, B, 12, TextAnchor.MiddleCenter, UiKit.Gold, title: true, initialOnly: true);
                 // The key as a small badge on the icon's top-right corner, the name alone underneath (loop 2: "J 이야기 U 기록"
                 // read the keys as part of the next name).
                 float kw = 4f + 5f * Menu[i].key.Length;

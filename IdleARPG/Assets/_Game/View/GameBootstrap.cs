@@ -511,6 +511,7 @@ namespace Lanternkeeper.View
                 case 8: World.AutoIgnite = !World.AutoIgnite; _saveSoon = true; break;
                 case 9: GameSettings.ToggleNotices(); break;
                 case 10: GameSettings.ToggleBlood(); break;
+                case 12: GameLanguage.Toggle(); break;
                 case 11:
                     UiFont.CycleNext();
                     _toasts.Setting("글꼴 · " + UiFont.SetNames[UiFont.NextSet] + (UiFont.NextSet != UiFont.Set ? " (다시 시작하면 바뀝니다)" : ""));

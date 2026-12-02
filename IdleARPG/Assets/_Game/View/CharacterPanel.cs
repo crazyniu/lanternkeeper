@@ -66,7 +66,7 @@ namespace Lanternkeeper.View
             RectTransformUtility.ScreenPointToLocalPointInRectangle(t.rectTransform, screen, cam, out var local);
             var gen = t.cachedTextGenerator;
             float y = local.y * t.pixelsPerUnit;
-            var lines = t.text.Split('\n');
+            var lines = ((LocalizedLabel)t).Source.Split('\n');
             for (int i = 0; i < gen.lineCount && i < lines.Length; i++)
             {
                 var li = gen.lines[i];

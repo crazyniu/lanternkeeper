@@ -1564,11 +1564,11 @@ namespace Lanternkeeper.View
                 plate.fontSize = 40;
                 plate.characterSize = 0.03f;
                 plate.anchor = TextAnchor.MiddleCenter;
-                plate.text = EliteAffixes.Names(en.Affixes) + (en.Champion ? " 정예" : "");
                 plate.color = en.Champion ? new Color(1f, 0.75f, 0.35f) : new Color(0.75f, 0.85f, 1f);
                 var mr = plate.GetComponent<MeshRenderer>();
                 mr.sharedMaterial = font.material;
                 mr.sortingOrder = 31000;
+                plate.SetLocalizedText(EliteAffixes.Names(en.Affixes) + (en.Champion ? " 정예" : ""));
             }
             _units[u.Id] = v;
             return v;

@@ -11,10 +11,10 @@ namespace Lanternkeeper.View
     /// </summary>
     public sealed class SettingsPanel
     {
-        const float W = 460f, H = 512f, RowH = 24f; // 12 rows, 5 headings, the character button, the footer line
+        const float W = 460f, H = 536f, RowH = 24f; // 13 rows, 5 headings, the character button, the footer line
         readonly RectTransform _win;
-        readonly Image[] _track = new Image[12], _knob = new Image[12];
-        readonly Text[] _value = new Text[12];
+        readonly Image[] _track = new Image[13], _knob = new Image[13];
+        readonly Text[] _value = new Text[13];
         public bool Visible { get; private set; }
         public Action<int> OnPick;
         /// <summary>캐릭터 선택 (Diablo's character screen).</summary>
@@ -35,6 +35,7 @@ namespace Lanternkeeper.View
             (null, "화면 위 알림", "꺼도 알림 기록(G)에 남음", true),
             ("고어", "피 표현", "쓰러질 때 피·바닥 핏자국", true),
             ("글자", "글꼴", "다시 시작하면 바뀜", false),
+            (null, "언어", null, false),
         };
 
         public SettingsPanel(UiKit ui)
@@ -108,6 +109,7 @@ namespace Lanternkeeper.View
             _value[2].text = "‹ " + GameSettings.FxName + " ›";
             _value[3].text = "‹ " + numbers + " ›";
             _value[4].text = "‹ " + GameSettings.EchoName + " ›";
+            _value[12].text = GameLanguage.Chinese ? "‹ 简体中文 ›" : "‹ 한국어 ›";
             int next = UiFont.NextSet;
             _value[11].text = "‹ " + UiFont.SetNames[next] + " ›" + (next != UiFont.Set ? " *" : "");
         }
