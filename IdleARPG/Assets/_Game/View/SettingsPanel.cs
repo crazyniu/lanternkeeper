@@ -4,114 +4,107 @@ using UnityEngine.UI;
 
 namespace Lanternkeeper.View
 {
-    /// <summary>
-    /// Esc: comfort and display options on the GUI canvas (재기획 §5.9), grouped — screen and effects, sound, idle —
-    /// each row a switch or a stepper. A click or the row's number key changes it (GameBootstrap applies the change
-    /// through <see cref="OnPick"/> and calls <see cref="Refresh"/>).
-    /// </summary>
+    /// <summary>Display, sound and hunt preferences. Indices match GameBootstrap.ChangeSetting and its number keys.</summary>
     public sealed class SettingsPanel
     {
-        const float W = 460f, H = 536f, RowH = 24f; // 13 rows, 5 headings, the character button, the footer line
+        const float Width = 792f, Height = 532f, ColumnWidth = 352f, RowHeight = 45f;
         readonly RectTransform _win;
-        readonly Image[] _track = new Image[13], _knob = new Image[13];
-        readonly Text[] _value = new Text[13];
+        readonly Text[] _values = new Text[13];
+        readonly Image[] _knobs = new Image[13];
+        readonly Image[] _tracks = new Image[13];
         public bool Visible { get; private set; }
         public Action<int> OnPick;
-        /// <summary>캐릭터 선택 (Diablo's character screen).</summary>
         public Action OnCharacters;
-
-        /// <summary>Rows: group heading (or null), label, note, a switch (true) or a stepper (false).</summary>
-        static readonly (string group, string label, string note, bool toggle)[] Rows =
-        {
-            ("화면 및 효과", "화면 흔들림", null, true),
-            (null, "피격 섬광", null, true),
-            (null, "스킬 효과 강도", null, false),
-            (null, "피해 숫자", null, false),
-            (null, "분신 이펙트", "직접 시전은 유지", false),
-            ("소리", "배경음", null, true),
-            (null, "효과음", "끄면 배경음도 함께 꺼짐", true),
-            ("창 · 자동 진행", "전체 화면", null, true),
-            (null, "자동 점화", "정예·보스·대규모 무리, 20초", true),
-            (null, "화면 위 알림", "꺼도 알림 기록(G)에 남음", true),
-            ("고어", "피 표현", "쓰러질 때 피·바닥 핏자국", true),
-            ("글자", "글꼴", "다시 시작하면 바뀜", false),
-            (null, "언어", null, false),
-        };
 
         public SettingsPanel(UiKit ui)
         {
-            _win = ui.Window("Settings Panel", W, H, "설정", Toggle, out _, "ui/ui2_window_iron");
-            float y = 34f;
-            for (int i = 0; i < Rows.Length; i++)
-            {
-                int index = i;
-                var r = Rows[i];
-                if (r.group != null)
-                {
-                    if (i > 0) y += 6f;
-                    UiKit.Label(_win, r.group, 20f, y, 200f, 14f, 12, TextAnchor.UpperLeft, UiKit.Gold, title: true);
-                    UiKit.Fill(_win, "rule", 20f, y + 16f, W - 40f, 1f, UiKit.Line);
-                    y += 22f;
-                }
-                // The whole row is the button (hover lights it).
-                var row = ui.Button(_win, "", 16f, y, W - 32f, RowH - 2f, () => OnPick?.Invoke(index));
-                UiKit.Label(row.transform, (i < 9 ? "<color=#8a8178>" + (i + 1) + "</color>  " : "     ") + r.label /* rows 10 and 11 have no number key */ + (r.note != null ? "  <color=#6f6860>" + r.note + "</color>" : ""),
-                    8f, 5f, W - 140f, 14f, 12, TextAnchor.UpperLeft, UiKit.Ink);
-                if (r.toggle)
-                {
-                    _track[i] = UiKit.Fill(row.transform, "track", W - 32f - 50f, 5f, 34f, 12f, Color.white);
-                    _track[i].sprite = Pill(ui);
-                    _track[i].type = Image.Type.Sliced;
-                    _knob[i] = UiKit.Fill(row.transform, "knob", 0f, 3f, 16f, 16f, Color.white);
-                    _knob[i].sprite = UiKit.Disc(ui, 16, 0);
-                }
-                else _value[i] = UiKit.Label(row.transform, "", W - 32f - 132f, 5f, 124f, 14f, 12, TextAnchor.UpperRight, UiKit.Gold);
-                y += RowH;
-            }
-            ui.Button(_win, "캐릭터 선택", W / 2f - 80f, H - 50f, 160f, 22f, () => OnCharacters?.Invoke());
-            UiKit.Label(_win, "클릭 또는 숫자 키 1~9로 변경", 16f, H - 22f, W - 150f, 14f, 12, TextAnchor.UpperLeft, UiKit.Dim);
-            UiKit.Label(_win, "(Esc) 닫기", W - 112f, H - 22f, 96f, 14f, 12, TextAnchor.UpperRight, UiKit.Dim);
+            _win = UiKit.Centered(ui.Root, "Settings Panel", Width, Height);
+            var panel = _win.gameObject.AddComponent<Image>();
+            panel.color = new Color(0.065f, 0.061f, 0.057f);
+            var frame = ui.Sprite(_win, "ui/ui2_window_iron", -5f, -5f, Width + 10f, Height + 10f, sliced: true);
+            frame.fillCenter = false;
+            UiKit.Label(_win, "설정", 28f, 15f, 330f, 44f, 31, TextAnchor.MiddleLeft, UiKit.Ink, title: true);
+            ui.Button(_win, "×", Width - 62f, 18f, 36f, 36f, Toggle).GetComponentInChildren<Text>().fontSize = 23;
+            UiKit.Fill(_win, "header rule", 28f, 68f, Width - 56f, 1f, UiKit.Line);
+            UiKit.Fill(_win, "column rule", Width * 0.5f, 88f, 1f, 355f, UiKit.Line);
+
+            const float left = 28f, right = 412f;
+            Section("화면 및 효과", left, 82f);
+            Row(ui, 7, "전체 화면", left, 114f, true);
+            Row(ui, 0, "화면 흔들림", left, 159f, true);
+            Row(ui, 1, "피격 섬광", left, 204f, true);
+            Row(ui, 10, "피 표현", left, 249f, true);
+            Row(ui, 2, "스킬 효과 강도", left, 294f, false);
+            Row(ui, 4, "분신 이펙트", left, 339f, false);
+            Row(ui, 3, "피해 숫자", left, 384f, false);
+
+            Section("언어와 서체", right, 82f);
+            Row(ui, 12, "언어", right, 114f, false);
+            Row(ui, 11, "글꼴", right, 159f, false);
+            Section("소리", right, 213f);
+            Row(ui, 6, "게임 소리", right, 240f, true);
+            Row(ui, 5, "배경음", right, 285f, true);
+            Section("사냥 설정", right, 339f);
+            Row(ui, 8, "자동 점화", right, 366f, true);
+            Row(ui, 9, "화면 위 알림", right, 411f, true);
+            UiKit.Fill(_win, "footer rule", 28f, 469f, Width - 56f, 1f, UiKit.Line);
+            ui.Button(_win, "캐릭터 선택", 28f, 481f, 164f, 36f, () => OnCharacters?.Invoke())
+                .GetComponentInChildren<Text>().fontSize = 18;
             Show(false);
         }
 
-        /// <summary>A rounded bar for the switch track (sliced so it stretches without bending its ends).</summary>
-        static Sprite _pill;
-        static Sprite Pill(UiKit ui)
+        void Section(string title, float x, float y)
         {
-            if (_pill != null) return _pill;
-            const int s = 12;
-            var tex = new Texture2D(s, s, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
-            var px = new Color32[s * s];
-            for (int y = 0; y < s; y++)
-                for (int x = 0; x < s; x++)
-                {
-                    float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(6f, 6f));
-                    px[y * s + x] = new Color32(255, 255, 255, (byte)(d <= 6f ? 255 : 0));
-                }
-            tex.SetPixels32(px);
-            tex.Apply();
-            _pill = Sprite.Create(tex, new Rect(0, 0, s, s), new Vector2(0.5f, 0.5f), 64f, 0, SpriteMeshType.FullRect, new Vector4(5, 5, 5, 5));
-            return _pill;
+            UiKit.Label(_win, title, x, y, ColumnWidth, 28f, 19, TextAnchor.MiddleLeft, UiKit.Gold, title: true);
+        }
+
+        void Row(UiKit ui, int index, string label, float x, float y, bool toggle)
+        {
+            var body = UiKit.Fill(_win, label, x, y, ColumnWidth, RowHeight - 2f, Color.white);
+            body.raycastTarget = true;
+            var button = body.gameObject.AddComponent<Button>();
+            button.targetGraphic = body;
+            var colors = button.colors;
+            colors.normalColor = new Color(0.095f, 0.09f, 0.08f);
+            colors.highlightedColor = colors.selectedColor = new Color(0.21f, 0.18f, 0.13f);
+            colors.pressedColor = new Color(0.28f, 0.22f, 0.14f);
+            button.colors = colors;
+            button.onClick.AddListener(() => { UiKit.Clicked?.Invoke(); OnPick?.Invoke(index); });
+
+            UiKit.Label(body.transform, label, 13f, 0f, 180f, RowHeight - 2f, 19, TextAnchor.MiddleLeft, UiKit.Ink);
+            if (toggle)
+            {
+                _tracks[index] = UiKit.Fill(body.transform, "track", ColumnWidth - 64f, 12f, 46f, 20f, Color.white);
+                _knobs[index] = UiKit.Fill(_tracks[index].transform, "knob", 3f, 3f, 16f, 14f, Color.white);
+                return;
+            }
+            _values[index] = UiKit.Label(body.transform, "", 184f, 0f, ColumnWidth - 217f, RowHeight - 2f,
+                18, TextAnchor.MiddleRight, UiKit.Gold);
+            UiKit.Label(body.transform, "›", ColumnWidth - 28f, 0f, 20f, RowHeight - 2f, 21, TextAnchor.MiddleCenter, UiKit.Ink);
+        }
+
+        void Switch(int i, bool on)
+        {
+            _tracks[i].color = on ? new Color(0.56f, 0.40f, 0.21f) : new Color(0.24f, 0.23f, 0.21f);
+            _knobs[i].color = on ? new Color(1f, 0.88f, 0.62f) : new Color(0.64f, 0.61f, 0.57f);
+            _knobs[i].rectTransform.anchoredPosition = new Vector2(on ? 27f : 3f, -3f);
         }
 
         public void Refresh(bool music, bool muted, string numbers, bool fullscreen, bool autoIgnite)
         {
-            bool[] on = { GameSettings.Shake, GameSettings.HitFlash, false, false, false, music, !muted, fullscreen, autoIgnite, GameSettings.Notices, GameSettings.Blood };
-            for (int i = 0; i < Rows.Length; i++)
-            {
-                if (!Rows[i].toggle) continue;
-                _track[i].color = on[i] ? new Color(0.45f, 0.75f, 0.4f) : new Color(0.22f, 0.2f, 0.19f);
-                // The knob sits at the right end when on.
-                var kr = _knob[i].rectTransform;
-                kr.anchoredPosition = new Vector2(W - 32f - 50f + (on[i] ? 18f : -2f), -1f);
-                _knob[i].color = on[i] ? new Color(0.95f, 0.92f, 0.82f) : new Color(0.55f, 0.52f, 0.48f);
-            }
-            _value[2].text = "‹ " + GameSettings.FxName + " ›";
-            _value[3].text = "‹ " + numbers + " ›";
-            _value[4].text = "‹ " + GameSettings.EchoName + " ›";
-            _value[12].text = GameLanguage.Chinese ? "‹ 简体中文 ›" : "‹ 한국어 ›";
-            int next = UiFont.NextSet;
-            _value[11].text = "‹ " + UiFont.SetNames[next] + " ›" + (next != UiFont.Set ? " *" : "");
+            Switch(0, GameSettings.Shake);
+            Switch(1, GameSettings.HitFlash);
+            Switch(5, music);
+            Switch(6, !muted);
+            Switch(7, fullscreen);
+            Switch(8, autoIgnite);
+            Switch(9, GameSettings.Notices);
+            Switch(10, GameSettings.Blood);
+            _values[2].text = GameSettings.FxName;
+            _values[3].text = numbers;
+            _values[4].text = GameSettings.EchoName;
+            _values[11].text = UiFont.SetNames[UiFont.Set];
+            _values[12].text = GameLanguage.Chinese ? "简体中文" : "한국어";
         }
 
         public void Toggle() => Show(!Visible);

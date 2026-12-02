@@ -87,6 +87,7 @@ namespace Lanternkeeper.View
         /// <summary>Hidden behind full-screen choices without touching the saved toggle.</summary>
         public void Hide(bool hidden)
         {
+            if (_hidden == hidden) return;
             _hidden = hidden;
             if (hidden && Large) { Large = false; Place(); }
             _root.gameObject.SetActive(Visible && !hidden);

@@ -14,9 +14,10 @@ namespace Lanternkeeper.View
     /// </summary>
     public sealed class OfflinePanel
     {
-        const float W = 560f, H = 380f, Reveal = 0.55f, Roll = 1.2f;
+        const float W = 736f, H = 352f, DecisionH = 136f, Reveal = 0.55f, Roll = 1.2f;
         readonly RectTransform _win, _veil;
-        readonly Text _away, _tallies, _foot, _more;
+        readonly Text _away, _gains, _foot, _more;
+        readonly Text[] _totals = new Text[4];
         readonly SlotView[] _cells = new SlotView[5];
         readonly Image[] _burst = new Image[5];
         readonly ItemTooltip _tip;
@@ -45,33 +46,50 @@ namespace Lanternkeeper.View
             _veil.offsetMin = _veil.offsetMax = Vector2.zero;
             _veil.gameObject.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.45f);
             _veil.gameObject.AddComponent<UiPointer>().LeftClick += () => _clicked = true;
-            _win = ui.Window("Offline Panel", W, H, "등불이 혼자 타오르는 동안", null, out _, "ui/ui2_window_iron");
-            var x0 = _win.Find("button ×");
-            if (x0 != null) x0.gameObject.SetActive(false); // any key or click closes it; no corner X
-            // The window's own face takes clicks too: with cards up the mouse was kept for them and nothing else closed it.
-            var face = UiKit.Fill(_win, "click to close", 0f, 0f, W, H, new Color(0f, 0f, 0f, 0f));
-            face.raycastTarget = true;
-            face.transform.SetSiblingIndex(1); // over the frame, under everything drawn after it
-            face.gameObject.AddComponent<UiPointer>().LeftClick += () => _clicked = true;
-            _away = UiKit.Label(_win, "", 20f, 32f, W - 40f, 14f, 12, TextAnchor.UpperLeft, UiKit.Dim);
-            var pool = UiKit.Fill(_win, "light", W / 2f - 220f, 40f, 440f, 140f, new Color(1f, 0.72f, 0.4f, 0.18f));
-            pool.sprite = UiKit.Glow(ui, 64);
-            _tip = new ItemTooltip(ui, "Offline Tooltip");
-            for (int i = 0; i < 5; i++)
+            _win = UiKit.Centered(ui.Root, "Offline Panel", W, H);
+            var body = _win.gameObject.AddComponent<Image>();
+            body.color = new Color(0.065f, 0.061f, 0.057f);
+            _win.gameObject.AddComponent<UiPointer>().LeftClick += () => _clicked = true;
+            var frame = ui.Sprite(_win, "ui/ui2_window_iron", 0f, 0f, 0f, 0f, sliced: true);
+            frame.fillCenter = false;
+            frame.rectTransform.anchorMin = Vector2.zero;
+            frame.rectTransform.anchorMax = Vector2.one;
+            frame.rectTransform.offsetMin = new Vector2(-4f, -4f);
+            frame.rectTransform.offsetMax = new Vector2(4f, 4f);
+            UiKit.Label(_win, "오프라인 사냥 결산", 24f, 12f, 360f, 46f, 29, TextAnchor.MiddleLeft, UiKit.Ink, title: true);
+            _away = UiKit.Label(_win, "", 374f, 12f, W - 398f, 48f, 17, TextAnchor.MiddleRight, UiKit.Ink);
+            UiKit.Fill(_win, "header rule", 24f, 66f, W - 48f, 1f, UiKit.Line);
+
+            string[] metrics = { "처치", "경험치", "가방에 넣은 장비", "잿 파편" };
+            float column = (W - 48f) / metrics.Length;
+            for (int i = 0; i < metrics.Length; i++)
             {
-                float x = W / 2f - (5 * 72f - 16f) / 2f + i * 72f;
-                _burst[i] = UiKit.Fill(_win, "burst", x - 30f, 50f, 116f, 116f, Color.clear);
+                float x = 24f + column * i;
+                UiKit.Label(_win, metrics[i], x, 80f, column, 23f, 16, color: UiKit.Ink);
+                _totals[i] = UiKit.Label(_win, "", x, 106f, column - 6f, 36f, 24,
+                    TextAnchor.MiddleLeft, UiKit.Gold, title: true);
+            }
+            _gains = UiKit.Label(_win, "", 24f, 148f, W - 48f, 27f, 17, TextAnchor.MiddleLeft, UiKit.Ink);
+            UiKit.Fill(_win, "loot rule", 24f, 180f, W - 48f, 1f, UiKit.Line);
+            UiKit.Label(_win, "주요 전리품", 24f, 190f, 200f, 27f, 19, color: UiKit.Gold, title: true);
+            _tip = new ItemTooltip(ui, "Offline Tooltip");
+            for (int i = 0; i < _cells.Length; i++)
+            {
+                float x = 24f + i * 77f;
+                _burst[i] = UiKit.Fill(_win, "burst", x - 7f, 213f, 76f, 80f, Color.clear);
                 _burst[i].sprite = UiKit.Glow(ui, 64);
-                var sv = _cells[i] = new SlotView(ui, _win, x, 80f, 56f, 56f, SlotStyle.Socket, "ui/ui2_socket_medallion");
+                var sv = _cells[i] = new SlotView(ui, _win, x, 223f, 62f, 62f, SlotStyle.Socket, "ui/ui2_socket_medallion");
                 sv.Pointer.Enter += () => { if (sv.Item != null) { _tip.Show(sv.Item, "가져온 전리품"); _tip.PlaceBeside(sv.Root); } };
                 sv.Pointer.Exit += () => _tip.Hide();
             }
-            _more = UiKit.Label(_win, "", 20f, 146f, W - 40f, 14f, 12, TextAnchor.UpperCenter, UiKit.Dim);
-            UiKit.Fill(_win, "rule", 20f, 168f, W - 40f, 1f, UiKit.Line);
-            _tallies = UiKit.Label(_win, "", 40f, 178f, W - 80f, 110f, 12, TextAnchor.UpperLeft, UiKit.Ink);
-            _tallies.lineSpacing = 1.25f;
-            _foot = UiKit.Label(_win, "", 20f, H - 22f, W - 40f, 14f, 12, TextAnchor.UpperCenter, UiKit.Dim);
-            _cards = UiKit.Rect(_win, "cards", 20f, 252f, W - 40f, 96f);
+            _more = UiKit.Label(_win, "", 416f, 228f, W - 440f, 48f, 17, TextAnchor.MiddleLeft, UiKit.Ink);
+            var next = ui.Button(_win, "", 0f, 0f, 160f, 38f, () => _clicked = true);
+            var nextRect = (RectTransform)next.transform;
+            nextRect.anchorMin = nextRect.anchorMax = nextRect.pivot = new Vector2(1f, 0f);
+            nextRect.anchoredPosition = new Vector2(-24f, 15f);
+            _foot = next.GetComponentInChildren<Text>();
+            _foot.fontSize = 18;
+            _cards = UiKit.Rect(_win, "cards", 24f, 302f, W - 48f, 128f);
             Hide();
         }
 
@@ -80,8 +98,14 @@ namespace Lanternkeeper.View
             _r = r;
             BuildCards(world);
             var t = TimeSpan.FromSeconds(r.Seconds);
-            _away.text = Duration(t) + (r.Seconds > r.CappedSeconds ? "  <color=#6f6860>(기름 저장고 한도 " + Duration(TimeSpan.FromSeconds(r.CappedSeconds)) + "까지만)</color>" : "")
-                + "  ·  도달한 최고 층에서 계속 사냥했습니다";
+            _win.sizeDelta = new Vector2(W, H + (_cardBits.Count > 0 ? DecisionH : 0f));
+            _away.text = "자리 비운 시간  " + Duration(t) + (r.Seconds > r.CappedSeconds
+                ? "\n정산 시간  " + Duration(TimeSpan.FromSeconds(r.CappedSeconds)) : "");
+            var gains = new List<string>();
+            if (r.LevelAfter > r.LevelBefore) gains.Add("Lv " + r.LevelBefore + "  →  " + r.LevelAfter);
+            if (r.SkillLevelsGained > 0) gains.Add("스킬 숙련  +" + r.SkillLevelsGained);
+            if (r.WickLevelsGained > 0) gains.Add("심지  +" + r.WickLevelsGained);
+            _gains.text = string.Join("     ·     ", gains);
             // The best finds: legendaries first (rarest, most ★ first), then new equips, five at most.
             _best.Clear();
             var all = new List<Item>(r.Legendaries);
@@ -91,6 +115,7 @@ namespace Lanternkeeper.View
             var distinct = new HashSet<Item>(r.Legendaries);
             distinct.UnionWith(r.Equipped); // a legendary still worn is in both lists
             int extra = distinct.Count - _best.Count;
+            _more.rectTransform.anchoredPosition = new Vector2(_best.Count == 0 ? 24f : 416f, -228f);
             _more.text = _best.Count == 0 ? "주목할 만한 장비는 없었습니다" : extra > 0 ? "외 " + extra + "개" : "";
             for (int i = 0; i < 5; i++)
             {
@@ -103,7 +128,7 @@ namespace Lanternkeeper.View
             _shownFor = 0f;
             _skipAt = -1f;
             _closing = false;
-            _foot.text = "클릭하거나 아무 키나 누르기 · 한 번에 개방";
+            _foot.text = "모두 공개";
             Visible = true;
             _clicked = false;
             _veil.gameObject.SetActive(true);
@@ -135,27 +160,27 @@ namespace Lanternkeeper.View
                 var best = trial[0];
                 double gain = baseDmg > 0 ? best.Damage / baseDmg - 1.0 : 0.0;
                 if (gain >= 0.08 && string.Join("|", best.Order) != now)
-                    cards.Add(("스킬 순서", "변경 시 피해 <color=#9fd28a>+" + (gain * 100).ToString("0") + "%</color>\n<color=#8a8178>순서 시험, 40초 기준</color>", "적용", () => w.SetCustomOrder(best.Order)));
+                    cards.Add(("스킬 순서", "변경 시 피해 <color=#9fd28a>+" + (gain * 100).ToString("0") + "%</color>\n<color=#bcb3a2>순서 시험, 40초 기준</color>", "적용", () => w.SetCustomOrder(best.Order)));
             }
             // Points left in the tree with auto off.
             int left = SkillTree.Points(w.Hero) - SkillTree.Spent(w.Hero);
             if (!w.Hero.TreeAuto && left > 0)
-                cards.Add(("스킬 트리", "남은 포인트 <color=#ffcf5a>" + left + "</color>\n<color=#8a8178>자동 분배가 꺼져 있다</color>", "자동 분배", () => w.SetTreeAuto(true)));
+                cards.Add(("스킬 트리", "남은 포인트 <color=#ffcf5a>" + left + "</color>\n<color=#bcb3a2>자동 분배가 꺼져 있다</color>", "자동 분배", () => w.SetTreeAuto(true)));
             // The bag overflowed.
             if (w.Bag.Items.Count > Bag.Capacity)
-                cards.Add(("가방 초과", "<color=#ffb070>" + w.Bag.Items.Count + " / " + Bag.Capacity + "</color>\n<color=#8a8178>잠금 빼고 약한 것부터</color>", "일괄 분해", () => w.SalvageAll()));
-            float cw = (W - 40f - 2 * 8f) / 3f;
+                cards.Add(("가방 초과", "<color=#ffb070>" + w.Bag.Items.Count + " / " + Bag.Capacity + "</color>\n<color=#bcb3a2>잠금 빼고 약한 것부터</color>", "일괄 분해", () => w.SalvageAll()));
+            float cw = (W - 48f - 2 * 10f) / 3f;
             for (int i = 0; i < cards.Count && i < 3; i++)
             {
                 var c = cards[i];
-                float x = i * (cw + 8f);
-                var back = UiKit.Fill(_cards, "card", x, 0f, cw, 90f, new Color(0.075f, 0.068f, 0.062f, 1f));
+                float x = i * (cw + 10f);
+                var back = UiKit.Fill(_cards, "card", x, 0f, cw, 125f, new Color(0.11f, 0.095f, 0.08f, 1f));
                 _cardBits.Add(back.gameObject);
                 var bar = UiKit.Fill(back.transform, "bar", 0f, 0f, cw, 2f, UiKit.Gold);
-                UiKit.Label(back.transform, "<color=#ffcf5a>" + c.title + "</color>", 8f, 8f, cw - 16f, 14f, 12, TextAnchor.UpperLeft, UiKit.Ink);
-                UiKit.Label(back.transform, c.body, 8f, 26f, cw - 16f, 34f, 12, TextAnchor.UpperLeft, UiKit.Ink);
+                UiKit.Label(back.transform, "<color=#ffcf5a>" + c.title + "</color>", 12f, 7f, cw - 24f, 25f, 18, TextAnchor.UpperLeft, UiKit.Ink);
+                UiKit.Label(back.transform, c.body, 12f, 35f, cw - 24f, 52f, 16, TextAnchor.UpperLeft, UiKit.Ink);
                 Button b = null;
-                b = _ui.Button(back.transform, c.button, 8f, 64f, cw - 16f, 20f, () =>
+                b = _ui.Button(back.transform, c.button, 12f, 87f, cw - 24f, 31f, () =>
                 {
                     c.act();
                     b.interactable = false;
@@ -163,6 +188,7 @@ namespace Lanternkeeper.View
                     bar.color = UiKit.Good;
                     OnChanged?.Invoke();
                 });
+                b.GetComponentInChildren<Text>().fontSize = 16;
             }
             _cards.gameObject.SetActive(false); // they come up once the finds are open
         }
@@ -213,17 +239,15 @@ namespace Lanternkeeper.View
                 _talliesKey = key;
                 var r = _r;
                 float e = 1f - (1f - roll) * (1f - roll);
-                string lv = r.LevelAfter > r.LevelBefore ? "   <color=#ffd070>Lv " + r.LevelBefore + " → " + r.LevelAfter + "</color>" : "";
-                _tallies.text =
-                    "처치  <color=#ffcf5a>" + Mathf.RoundToInt(r.Kills * e).ToString("N0") + "</color>        경험치  <color=#ffcf5a>+" + ((long)(r.XpGained * e)).ToString("N0") + "</color>" + lv + "\n"
-                    + "획득 장비  <color=#ffcf5a>" + Mathf.RoundToInt(r.ItemsKept * e) + "</color>        잿 파편  <color=#ffcf5a>+" + Mathf.RoundToInt(r.AshGained * e).ToString("N0") + "</color>\n"
-                    + (r.SkillLevelsGained > 0 ? "<color=#a8d0ff>스킬 숙련  +" + r.SkillLevelsGained + "</color>        " : "")
-                    + (r.WickLevelsGained > 0 ? "<color=#ffe7a0>심지  +" + r.WickLevelsGained + "</color>" : "");
+                _totals[0].text = Mathf.RoundToInt(r.Kills * e).ToString("N0");
+                _totals[1].text = "+" + ((long)(r.XpGained * (double)e)).ToString("N0");
+                _totals[2].text = Mathf.RoundToInt(r.ItemsKept * e).ToString("N0");
+                _totals[3].text = "+" + Mathf.RoundToInt(r.AshGained * e).ToString("N0");
             }
             if (!_closing && _shownFor >= end)
             {
                 _closing = true;
-                _foot.text = _cardBits.Count > 0 ? "카드를 넘기지 않아도 불이익이 없습니다 · 카드 밖을 클릭하거나 아무 키나 누르면 닫힙니다" : "클릭하거나 아무 키나 누르면 닫힙니다";
+                _foot.text = "사냥으로 돌아가기";
                 _cards.gameObject.SetActive(_cardBits.Count > 0);
             }
         }

@@ -303,6 +303,7 @@ namespace Lanternkeeper.View
         public void SetWindowOpen(bool open)
         {
             _windowOpen = open;
+            if (ProgressPanel.gameObject.activeSelf == open) ProgressPanel.gameObject.SetActive(!open);
             if (open && _tip.Visible) _tip.Hide();
         }
 

@@ -17,9 +17,9 @@ namespace Lanternkeeper.View
     /// </summary>
     public sealed class ItemTooltip
     {
-        public const float Width = 276f; // the arrow line ("▲ 전투력 +12%   공격 +15% · 생존 −2%") fits on one row
-        const float Pad = 8f, Gap = 5f, Inner = Width - Pad * 2f;
-        const string Dim = ItemStyle.SameHex, Body = ItemStyle.BodyHex;
+        public const float Width = 308f;
+        const float Pad = 12f, Gap = 6f, Inner = Width - Pad * 2f;
+        const string Dim = "#BDB3A6", Body = ItemStyle.BodyHex;
 
         sealed class Row { public Text Left, Right; }
 
@@ -29,7 +29,7 @@ namespace Lanternkeeper.View
         readonly Text _name, _tag, _sub, _verdict, _lost, _extra, _foot, _band;
         readonly Image _rule1, _rule2, _bandBack;
         readonly List<Stat> _rowStats = new List<Stat>(); // the stat of each row, for the group rules (a total row has no AffixRoll of its own)
-        const float BandH = 14f;
+        const float BandH = 25f;
         readonly List<Row> _rows = new List<Row>();
         readonly List<Image> _groupRules = new List<Image>();
         readonly List<AffixRoll> _lines = new List<AffixRoll>();
@@ -47,17 +47,18 @@ namespace Lanternkeeper.View
             back.raycastTarget = false;
             _frame = ui.Sprite(_box, UiFrame.Tooltip, -3f, -3f, Width + 6f, 46f, sliced: true);
             _frame.preserveAspect = false;
-            _bandBack = UiKit.Fill(_box, "band", 0f, 0f, Width, BandH, new Color(0.34f, 0.32f, 0.3f, 0.85f)); // "착용 중" / "가방": which side of the compare this is
-            _band = UiKit.Label(_box, "", 0f, 0f, Width, BandH, 12, TextAnchor.MiddleCenter, new Color(0.9f, 0.87f, 0.8f));
-            _name = UiKit.Label(_box, "", Pad, Pad, Inner, 14f, 12); // one Galmuri size: 14 would sit between pixels
-            _tag = UiKit.Label(_box, "", Pad, Pad, Inner, 14f, 12, TextAnchor.UpperRight);
-            _sub = UiKit.Label(_box, "", Pad, 0f, Inner, 14f, 12, TextAnchor.UpperLeft, UiKit.Dim);
-            _verdict = UiKit.Label(_box, "", Pad, 0f, Inner, 14f, 12);
+            _bandBack = UiKit.Fill(_box, "band", 0f, 0f, Width, BandH, new Color(0.19f, 0.15f, 0.115f)); // "착용 중" / "가방": which side of the compare this is
+            _band = UiKit.Label(_box, "", Pad, 0f, Inner / 2f, BandH, 15, TextAnchor.MiddleLeft, UiKit.Ink);
+            _tag = UiKit.Label(_box, "", Pad, 0f, Inner, BandH, 15, TextAnchor.MiddleRight, UiKit.Ink);
+            _name = UiKit.Label(_box, "", Pad, 0f, Inner, 26f, 19, title: true);
+            var secondary = new Color(0.78f, 0.74f, 0.69f);
+            _sub = UiKit.Label(_box, "", Pad, 0f, Inner, 20f, 14, color: secondary);
+            _verdict = UiKit.Label(_box, "", Pad, 0f, Inner, 22f, 15);
             _rule1 = UiKit.Fill(_box, "rule", Pad, 0f, Inner, 1f, UiKit.Line);
-            _lost = UiKit.Label(_box, "", Pad, 0f, Inner, 14f, 12);
+            _lost = UiKit.Label(_box, "", Pad, 0f, Inner, 20f, 14);
             _rule2 = UiKit.Fill(_box, "rule", Pad, 0f, Inner, 1f, UiKit.Line);
-            _extra = UiKit.Label(_box, "", Pad, 0f, Inner, 14f, 12);
-            _foot = UiKit.Label(_box, "", Pad, 0f, Inner, 14f, 12, TextAnchor.UpperLeft, UiKit.Dim);
+            _extra = UiKit.Label(_box, "", Pad, 0f, Inner, 22f, 15);
+            _foot = UiKit.Label(_box, "", Pad, 0f, Inner, 20f, 14, color: secondary);
             _box.gameObject.SetActive(false);
         }
 
@@ -225,8 +226,8 @@ namespace Lanternkeeper.View
             if (_rowCount == _rows.Count)
                 _rows.Add(new Row
                 {
-                    Left = UiKit.Label(_box, "", Pad, 0f, Inner, 14f, 12),
-                    Right = UiKit.Label(_box, "", Pad, 0f, Inner, 14f, 12, TextAnchor.UpperRight),
+                    Left = UiKit.Label(_box, "", Pad, 0f, Inner, 20f, 15),
+                    Right = UiKit.Label(_box, "", Pad, 0f, Inner, 20f, 15, TextAnchor.UpperRight),
                 });
             return _rows[_rowCount++];
         }
@@ -240,15 +241,8 @@ namespace Lanternkeeper.View
 
         void Layout()
         {
-            bool banded = _band.text.Length > 0;
-            _band.enabled = _bandBack.enabled = banded;
-            Place(_band.rectTransform, 0f, BandH);
-            Place(_bandBack.rectTransform, 0f, BandH);
-            float y = Pad + (banded ? BandH : 0f);
-            // Name at the left, "◆◆◆ 희귀" at the right of the same row; a long name wraps short of the tag.
-            _name.rectTransform.sizeDelta = new Vector2(Inner - Mathf.Ceil(_tag.preferredWidth) - 6f, 14f);
-            Place(_tag.rectTransform, y, 14f);
-            y = Stack(_name, y, 2f);
+            _band.enabled = _band.text.Length > 0;
+            float y = Stack(_name, BandH + Pad, 4f);
             y = Stack(_sub, y, 3f);
             y = Stack(_verdict, y, 0f);
             y += Gap;
@@ -270,7 +264,7 @@ namespace Lanternkeeper.View
                     y += 3f;
                 }
                 group = g;
-                float h = Mathf.Ceil(row.Left.preferredHeight);
+                float h = Mathf.Ceil(Mathf.Max(row.Left.preferredHeight, row.Right.preferredHeight));
                 Place(row.Left.rectTransform, y, h);
                 Place(row.Right.rectTransform, y, h);
                 y += h + 1f;
@@ -288,6 +282,7 @@ namespace Lanternkeeper.View
             y += Pad;
             _box.sizeDelta = new Vector2(Width, y);
             _frame.rectTransform.sizeDelta = new Vector2(Width + 6f, y + 6f);
+            _box.localScale = Vector3.one * Mathf.Min(1f, (_ui.Size.y - 12f) / y, (_ui.Size.x - 12f) / Width);
         }
 
         /// <summary>Puts a text block at <paramref name="y"/> at its own height and returns the y under it; an empty one takes no room.</summary>
@@ -317,7 +312,7 @@ namespace Lanternkeeper.View
             Vector2 tl = root.InverseTransformPoint(corners[1]);
             Vector2 tr = root.InverseTransformPoint(corners[2]);
             var half = root.rect.size * 0.5f;
-            float w = Width, h = _box.sizeDelta.y;
+            float w = Width * _box.localScale.x, h = Height * _box.localScale.y;
             float right = tr.x + 6f + nudge, left = tl.x - 6f - w - nudge;
             bool useLeft = preferLeft ? left >= -half.x : right + w > half.x;
             float x = useLeft ? left : right;
@@ -334,8 +329,9 @@ namespace Lanternkeeper.View
             window.GetWorldCorners(corners);
             Vector2 tl = _ui.Root.InverseTransformPoint(corners[1]);
             var half = _ui.Root.rect.size * 0.5f;
-            float x = Mathf.Clamp(tl.x - gap - Width, -half.x + 2f, half.x - Width - 2f);
-            float y = Mathf.Clamp(tl.y, -half.y + _box.sizeDelta.y + 2f, half.y - 2f);
+            float width = Width * _box.localScale.x;
+            float x = Mathf.Clamp(tl.x - gap - width, -half.x + 2f, half.x - width - 2f);
+            float y = Mathf.Clamp(tl.y, -half.y + Height * _box.localScale.y + 2f, half.y - 2f);
             _box.anchoredPosition = new Vector2(Mathf.Round(x), Mathf.Round(y));
             _box.SetAsLastSibling(); // the left half is where the character window stands: stay above it
         }
@@ -345,15 +341,19 @@ namespace Lanternkeeper.View
         {
             var half = _ui.Root.rect.size * 0.5f;
             var p = other._box.anchoredPosition;
-            float x = p.x - Width - 4f;
+            float width = Width * _box.localScale.x;
+            float height = Height * _box.localScale.y;
+            float x = p.x - width - 4f;
             float y = p.y;
             if (x < -half.x + 2f)
             {
-                x = p.x;
-                y = p.y - other._box.sizeDelta.y - 4f;
+                float below = p.y - other.Height * other._box.localScale.y - 4f;
+                if (below - height >= -half.y + 2f) { x = p.x; y = below; }
+                else x = p.x + Width * other._box.localScale.x + 4f;
             }
-            y = Mathf.Clamp(y, -half.y + _box.sizeDelta.y + 2f, half.y - 2f);
-            _box.anchoredPosition = new Vector2(Mathf.Round(x), Mathf.Round(y));
+            _box.anchoredPosition = new Vector2(
+                Mathf.Round(Mathf.Clamp(x, -half.x + 2f, half.x - width - 2f)),
+                Mathf.Round(Mathf.Clamp(y, -half.y + height + 2f, half.y - 2f)));
             _box.SetAsLastSibling();
         }
 

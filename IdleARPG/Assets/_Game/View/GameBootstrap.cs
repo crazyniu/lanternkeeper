@@ -99,15 +99,20 @@ namespace Lanternkeeper.View
             if (cam.GetComponent<AudioListener>() == null && FindAnyObjectByType<AudioListener>() == null) cam.gameObject.AddComponent<AudioListener>();
             _audio = new AudioView(cam.transform, World);
             _menu = new MenuBar(cam.transform, catalog, spriteMaterial);
-            _debug = new DebugPanel(cam.transform, World, catalog, spriteMaterial);
             _cutIn = new UltimateCutIn(cam.transform, catalog, spriteMaterial);
             _fade = new ScreenFade(cam.transform, catalog, spriteMaterial);
             _audio.SetAct(Mathf.Min(World.ActLoop, EnemyRoster.Acts.Length - 1));
             ItemStyle.HasSprite = catalog.Has;
             _ui = new UiKit(catalog); // screen-space GUI (2026-11-21 재기획 §5.1); panels move onto it one by one
             _minimap = new MinimapView(_ui, World);
+            _debug = new DebugPanel(_ui, World);
             _hudBar = new HudBar(_ui, World) { OpenMenu = OpenFromMenu };
             _toasts = new ToastView(_ui, _hudBar.ProgressPanel);
+            var shade = UiKit.Fill(_ui.Root, "Reading backdrop", 0f, 0f, 0f, 0f, new Color(0.015f, 0.015f, 0.02f, 0.55f));
+            shade.rectTransform.anchorMin = Vector2.zero;
+            shade.rectTransform.anchorMax = Vector2.one;
+            _readingShade = shade.gameObject;
+            _readingShade.SetActive(false);
             UiKit.Clicked = () => _audio.Ui("ui_click");
             _settings = new SettingsPanel(_ui) { OnPick = ChangeSetting, OnCharacters = OpenCharacters };
             _help = new HelpPanel(_ui);
@@ -224,6 +229,7 @@ namespace Lanternkeeper.View
         void OpenCharacters()
         {
             if (_settings.Visible) _settings.Toggle();
+            _minimap.Hide(true);
             _classSelect.Open(World.Hero.ClassId, CharacterSummary, true);
         }
 
@@ -435,6 +441,7 @@ namespace Lanternkeeper.View
 
         Action _tick;
         HudBar _hudBar;
+        GameObject _readingShade;
         // 정체 알림: the best floor and when it was last beaten, deaths since then (real time: it is for the watcher).
         int _bestFloor = -1, _deathsAtBest;
         float _bestAt, _stuckToldAt = -1e9f;
@@ -512,10 +519,7 @@ namespace Lanternkeeper.View
                 case 9: GameSettings.ToggleNotices(); break;
                 case 10: GameSettings.ToggleBlood(); break;
                 case 12: GameLanguage.Toggle(); break;
-                case 11:
-                    UiFont.CycleNext();
-                    _toasts.Setting("글꼴 · " + UiFont.SetNames[UiFont.NextSet] + (UiFont.NextSet != UiFont.Set ? " (다시 시작하면 바뀝니다)" : ""));
-                    break;
+                case 11: UiFont.Cycle(); break;
             }
             RefreshSettings();
         }
@@ -590,9 +594,6 @@ namespace Lanternkeeper.View
             _clock.Step(dt * simSpeed, _tick);
             _view.Render(_clock.Alpha, dt);
             _hud.Render(Time.deltaTime);
-            _hudBar.SetWindowOpen(_anyWindowWas || _character.Visible);
-            _hudBar.Render(Time.unscaledDeltaTime);
-            _minimap.Render(World.Hero.Pos);
             _cutIn.Render(Time.unscaledDeltaTime);
             _fade.Render(Time.unscaledDeltaTime);
             _mailbox.Render();
@@ -600,9 +601,14 @@ namespace Lanternkeeper.View
             // own seconds later, 11-23): while one is open the offer waits - its auto-pick clock held - and comes on close.
             bool reading = _gear.Visible || _character.Visible || _ringPanel.Visible || _talents.Visible || _camp.Visible || _codex.Visible
                 || _mailbox.Visible || _settings.Visible || _help.Visible || _journal.Visible || _debug.Visible;
+            if (_readingShade.activeSelf != reading) _readingShade.SetActive(reading);
             if (reading && World.Hero.AugOffer != null && !_augment.Visible) World.Hero.AugOfferAt = World.Time;
             _augment.Update(Time.deltaTime, World, !_offline.Visible && !_classSelect.Visible && !reading);
             bool hidden = _uiHidden || _offline.Visible || _classSelect.Visible || reading;
+            _hudBar.SetWindowOpen(reading || _offline.Visible || _augment.Visible);
+            _hudBar.Render(Time.unscaledDeltaTime);
+            _minimap.Hide(hidden || _augment.Visible);
+            _minimap.Render(World.Hero.Pos);
             bool choosingAugment = _augment.Visible || World.Hero.AugOffer != null;
             _eventPrompt.Render(World, hidden || choosingAugment);
             _hunt.Update(World, Time.unscaledDeltaTime, !hidden && !_eventPrompt.Visible);
@@ -671,7 +677,7 @@ namespace Lanternkeeper.View
                 // Any panel key closes the journal first (it is a full overlay).
                 if (_journal.Visible && (kb.tabKey.wasPressedThisFrame || kb.tKey.wasPressedThisFrame || kb.jKey.wasPressedThisFrame || kb.rKey.wasPressedThisFrame
                     || kb.cKey.wasPressedThisFrame || kb.uKey.wasPressedThisFrame || kb.hKey.wasPressedThisFrame)) _journal.Toggle(_toasts.History);
-                if (kb.tabKey.wasPressedThisFrame || kb.iKey.wasPressedThisFrame) _gear.Toggle(); // I: Diablo II's inventory key
+                if (kb.tabKey.wasPressedThisFrame || kb.iKey.wasPressedThisFrame) OpenFromMenu(0); // I: Diablo II's inventory key
                 if (kb.fKey.wasPressedThisFrame) { _gear.CycleFilter(); _saveSoon = true; _toasts.Setting("자동 분해 · " + GearPanel.SalvageName(World.AutoSalvage) + (World.AutoSalvage < 0 ? "" : " (전설 이상·잠근 장비는 지킴)")); }
                 if (kb.pKey.wasPressedThisFrame) { World.SetPreset(World.Hero.Preset + 1); _saveSoon = true; _toasts.Setting("스킬 배치 · " + SkillBook.PresetsFor(World.Hero.ClassId)[World.Hero.Preset].Name); }
                 // K opens the character screen (희승 11-23: "k키로 직업 변경하려고 했더니 안되던데" - it wanted a second press
@@ -691,11 +697,11 @@ namespace Lanternkeeper.View
                     _saveSoon = true;
                     _toasts.Setting("방치 방식 · " + (World.FloorLock ? "층 고정 (지금 층에서 계속 사냥)" : World.CodexFirst ? "도감 먼저" : World.TopLoop ? "꼭대기 반복" : "끔 (계속 내려감)"));
                 }
-                if (kb.cKey.wasPressedThisFrame) { if (_talents.Visible) _talents.Toggle(); if (_camp.Visible) _camp.Toggle(); _character.Toggle(); } // Diablo II's character screen
-                if (kb.yKey.wasPressedThisFrame) { if (_gear.Visible) _gear.Toggle(); if (_character.Visible) _character.Toggle(); if (_talents.Visible) _talents.Toggle(); _camp.Toggle(); }
-                if (kb.tKey.wasPressedThisFrame) { if (_gear.Visible) _gear.Toggle(); if (_camp.Visible) _camp.Toggle(); _codex.Close(); _talents.Toggle(); }
-                if (kb.jKey.wasPressedThisFrame) { if (_gear.Visible) _gear.Toggle(); if (_camp.Visible) _camp.Toggle(); if (_talents.Visible) _talents.Toggle(); if (_ringPanel.Visible) _ringPanel.Toggle(); _codex.Toggle(); }
-                if (kb.rKey.wasPressedThisFrame) { if (_gear.Visible) _gear.Toggle(); if (_camp.Visible) _camp.Toggle(); if (_talents.Visible) _talents.Toggle(); _codex.Close(); _ringPanel.Toggle(); }
+                if (kb.cKey.wasPressedThisFrame) OpenFromMenu(9);
+                if (kb.yKey.wasPressedThisFrame) OpenFromMenu(3);
+                if (kb.tKey.wasPressedThisFrame) OpenFromMenu(2);
+                if (kb.jKey.wasPressedThisFrame) OpenFromMenu(4);
+                if (kb.rKey.wasPressedThisFrame) OpenFromMenu(1);
                 if (_ringPanel.Visible)
                 {
                     for (int i = 0; i < 4; i++)
@@ -725,8 +731,8 @@ namespace Lanternkeeper.View
                 if (kb.vKey.wasPressedThisFrame) _view.Numbers.Toggle();
                 // Z was only the minimap; for five seconds after a hand salvage it puts the piece back first (UX plan A7).
                 if (kb.zKey.wasPressedThisFrame && !_gear.TryUndoSalvage()) _minimap.Toggle();
-                if (kb.hKey.wasPressedThisFrame) _help.Toggle();
-                if (kb.uKey.wasPressedThisFrame) _mailbox.Toggle();
+                if (kb.hKey.wasPressedThisFrame) OpenFromMenu(8);
+                if (kb.uKey.wasPressedThisFrame) OpenFromMenu(5);
                 if (kb.gKey.wasPressedThisFrame) OpenFromMenu(6); // 사냥 일지
                 if (_mailbox.Visible)
                 {
@@ -764,8 +770,8 @@ namespace Lanternkeeper.View
             AfterInput:
             _debug.Render(Time.unscaledDeltaTime);
             _toasts.Render(Time.unscaledDeltaTime);
-            _gear.Render();
-            _character.Render();
+            _gear.Render(_character.Visible);
+            _character.Render(_gear.Visible);
             _camp.Render();
             _talents.Render();
             _codex.Render(Time.unscaledDeltaTime);
@@ -858,7 +864,7 @@ namespace Lanternkeeper.View
             {
                 _laidOutFor = half;
                 _hud.Layout(half.x, half.y, ui);
-                _debug.SetScale(ui);
+
                 _menu.Layout(half.x, half.y, ui);
                 _cutIn.Layout(half.x, half.y, ui);
                 _fade.Layout(half.x, half.y, ui);

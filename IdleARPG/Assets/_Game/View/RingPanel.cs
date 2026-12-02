@@ -18,10 +18,10 @@ namespace Lanternkeeper.View
     /// </summary>
     public sealed class RingPanel
     {
-        const float W = 880f, H = 532f, SlotSize = 44f; // the drawn round skill frame at its own size
+        const float W = 1040f, H = 582f, SlotSize = 44f; // the drawn round skill frame at its own size
         /// <summary>The basic attack's place, under the row of slots.</summary>
-        static readonly Vector2 Center = new Vector2(218f, 298f); // up 32 with the row: room for the table's 중첩·약공명 line (loop 1)
-        const float RowY = 128f;
+        static readonly Vector2 Center = new Vector2(62f, 179f);
+        const float RowY = 44f;
 
         readonly UiKit _ui;
         readonly SimWorld _world;
@@ -50,17 +50,6 @@ namespace Lanternkeeper.View
         int _hoverPreview; // icons under the pointer: the idle line waits while one is
         readonly List<(Image frame, Image icon, UiPointer ptr)> _sigilCells = new List<(Image, Image, UiPointer)>();
         readonly Text _preview, _sigilLabel, _resTable, _skillLabel;
-        // What the empty hover line says (loop 1 P0-5: 31 nameless icons and corner numbers nobody explained).
-        // Unhovered, it states the glyph this slot wears, whole (loop 4: 확산's effect was written nowhere on the screen).
-        string PreviewIdle
-        {
-            get
-            {
-                // Critique 5: the slot's glyph sentence stood here and again on the card above it. The card keeps it; this
-                // line is for what the pointer is on.
-                return "<color=#8a8178>아이콘에 마우스를 올리면 설명이 여기 나옵니다 · 귀퉁이 숫자는 놓인 칸 번호</color>";
-            }
-        }
         readonly List<Button> _presets = new List<Button>();
         List<SkillDef> _available = new List<SkillDef>();
         static readonly Sigil[] AllSigils = (Sigil[])Enum.GetValues(typeof(Sigil));
@@ -75,39 +64,40 @@ namespace Lanternkeeper.View
             // 스킬 배치: the ring, the slot's card and the pickers · 공명표: the resonance rules · 추천 배치: the sets, the
             // order trial, the branch set. Each tab's parts live under their own container, 26 px under the title.
             _place = UiKit.Rect(_win, "tab place", 0f, TabH, W, H - TabH);
-            _resTab = UiKit.Rect(_win, "tab resonance", 0f, TabH + 24f, W, H - TabH - 24f); // under the tab bar (y 32–55)
-            _presetTab = UiKit.Rect(_win, "tab presets", 0f, TabH + 24f, W, H - TabH - 24f);
+            _resTab = UiKit.Rect(_win, "tab resonance", 0f, TabH, W, H - TabH); // under the tab bar (y 32–55)
+            _presetTab = UiKit.Rect(_win, "tab presets", 0f, TabH, W, H - TabH);
             string[] tabNames = { "스킬 배치", "공명표", "추천 배치" };
             for (int t = 0; t < 3; t++)
             {
                 int tab = t;
-                var btn = ui.Button(_win, tabNames[t], 16f + t * 124f, 32f, 120f, 22f, () => ShowTab(tab));
+                var btn = ui.Button(_win, tabNames[t], 20f + t * 144f, 40f, 136f, 28f, () => ShowTab(tab));
                 _tabText[t] = btn.GetComponentInChildren<Text>();
-                _tabBar[t] = UiKit.Fill(_win, "tab bar", 16f + t * 124f, 52f, 120f, 3f, UiKit.Gold);
+                _tabText[t].fontSize = 16;
+                _tabBar[t] = UiKit.Fill(_win, "tab bar", 20f + t * 144f, 66f, 136f, 3f, UiKit.Gold);
             }
-            UiKit.Fill(_win, "tab rule", 12f, 54f, W - 24f, 1f, UiKit.Line);
+            UiKit.Fill(_win, "tab rule", 20f, 69f, W - 40f, 1f, UiKit.Line);
 
             // ---------- ring ----------
             // A pool of lantern light under the ring (same language as the reliquary and the tree).
-            var halo = UiKit.Fill(_place, "light", Center.x - 200f, RowY - 110f, 400f, 300f, new Color(1f, 0.72f, 0.4f, 0.24f));
+            var halo = UiKit.Fill(_place, "light", 12f, 4f, 414f, 196f, new Color(1f, 0.72f, 0.4f, 0.24f));
             halo.sprite = UiKit.Glow(ui, 64);
             for (int i = 0; i < 4; i++)
             {
                 _links[i] = UiKit.Fill(_place, "link", 0f, 0f, 1f, 2f, Color.clear);
-                _linkNames[i] = UiKit.Label(_place, "", 0f, 0f, 90f, 14f, 12, TextAnchor.MiddleCenter, UiKit.Dim);
+                _linkNames[i] = UiKit.Label(_place, "", 0f, 0f, 96f, 20f, 14, TextAnchor.MiddleCenter, UiKit.Dim);
             }
             var basicFrame = ui.Sprite(_place, FrameKey, Center.x - 22f, Center.y - 22f, 44f, 44f);
             basicFrame.preserveAspect = false;
             basicFrame.color = new Color(0.75f, 0.72f, 0.68f);
             _basicIcon = ui.Sprite(_place, "icon/skill_ember_slash", Center.x - 16f, Center.y - 16f, 32f, 32f);
-            UiKit.Label(_place, "기본 공격", Center.x - 40f, Center.y + 24f, 80f, 14f, 12, TextAnchor.UpperCenter, UiKit.Dim);
+            UiKit.Label(_place, "기본 공격", Center.x - 40f, Center.y + 24f, 80f, 20f, 15, TextAnchor.UpperCenter, UiKit.Dim);
             // UX plan B4: the five resonances in one table (mark → the element that hits it = what goes off); the ones this
             // ring sets off are lit. The rule was nowhere in the game before (UX audit #6).
-            _resTable = UiKit.Label(_resTab, "", 32f, 12f, 500f, 320f, 13, TextAnchor.UpperLeft, UiKit.Ink);
+            _resTable = UiKit.Label(_resTab, "", 26f, 12f, W - 450f, H - 132f, 17, TextAnchor.UpperLeft, UiKit.Ink);
             BuildCycle(ui);
             _resTable.lineSpacing = 1.35f;
             // On the 배치 tab only the one line that matters now: how many resonances this order sets off, and the fix.
-            _resHint = UiKit.Label(_place, "", 16f, 352f, 430f, 34f, 12, TextAnchor.UpperLeft, UiKit.Ink); // under the 기본 공격 label (critique 5 P0)
+            _resHint = UiKit.Label(_place, "", 116f, 164f, 310f, 72f, 16, TextAnchor.UpperLeft, UiKit.Ink); // under the 기본 공격 label (critique 5 P0)
             for (int i = 0; i < 4; i++)
             {
                 var p = SlotPos(i);
@@ -128,68 +118,81 @@ namespace Lanternkeeper.View
                 _sigils[i] = ui.Sprite(_place, "icon/sigil_chain", p.x + SlotSize - 10f, p.y - 6f, 16f, 16f);
                 _barBack[i] = UiKit.Fill(_place, "bar", p.x, p.y + SlotSize + 2f, SlotSize, 2f, new Color(0f, 0f, 0f, 0.6f));
                 _barFill[i] = UiKit.Fill(_place, "bar fill", p.x, p.y + SlotSize + 2f, 0f, 2f, new Color(0.66f, 0.82f, 1f, 0.9f));
-                _levels[i] = UiKit.Label(_place, "", p.x - 48f, p.y + SlotSize + 8f, SlotSize + 96f, 30f, 12, TextAnchor.UpperCenter, new Color(0.66f, 0.82f, 1f)); // clear of the practice bar (critique 7 P0)
+                _levels[i] = UiKit.Label(_place, "", p.x - 28f, p.y + SlotSize + 8f, SlotSize + 56f, 42f, 14, TextAnchor.UpperCenter, new Color(0.66f, 0.82f, 1f)); // clear of the practice bar (critique 7 P0)
             }
 
             // ---------- detail ----------
-            const float dx = 452f, dw = W - dx - 16f;
+            const float dx = 460f, dw = W - dx - 24f;
             // The skill card on burnt parchment, like the reliquary's stat card.
-            var card = ui.Sprite(_place, "ui/ui2_parchment", dx - 12f, 30f, dw + 24f, 218f, sliced: true); // taller: the card now says what the skill does
+            var card = ui.Sprite(_place, "ui/ui2_parchment", dx - 12f, 0f, dw + 20f, 238f, sliced: true); // taller: the card now says what the skill does
             card.preserveAspect = false;
             card.color = new Color(0.42f, 0.36f, 0.32f, 1f);
-            var dframe = UiKit.Fill(_place, "icon well", dx, 40f, 72f, 72f, new Color(0.05f, 0.04f, 0.04f, 0.85f));
-            _detailIcon = ui.Sprite(_place, "icon/skill_ember_slash", dx + 4f, 44f, 64f, 64f); // 32 px art at ×2
-            _detailName = UiKit.Label(_place, "", dx + 84f, 42f, dw - 84f, 16f, 14, TextAnchor.UpperLeft, UiKit.Gold, title: true);
-            _detailBody = UiKit.Label(_place, "", dx + 84f, 62f, dw - 84f, 178f, 12, TextAnchor.UpperLeft, UiKit.Ink);
+            var dframe = UiKit.Fill(_place, "icon well", dx, 10f, 72f, 72f, new Color(0.05f, 0.04f, 0.04f, 0.85f));
+            _detailIcon = ui.Sprite(_place, "icon/skill_ember_slash", dx + 4f, 14f, 64f, 64f); // 32 px art at ×2
+            _detailName = UiKit.Label(_place, "", dx + 84f, 14f, dw - 96f, 28f, 21, TextAnchor.UpperLeft, UiKit.Gold, title: true);
+            var bodyView = UiKit.Fill(_place, "skill description", dx + 84f, 50f, dw - 96f, 140f, Color.clear);
+            bodyView.raycastTarget = true;
+            bodyView.gameObject.AddComponent<RectMask2D>();
+            _detailBody = UiKit.Label(bodyView.transform, "", 0f, 0f, dw - 96f, 140f, 16);
+            var fit = _detailBody.gameObject.AddComponent<ContentSizeFitter>();
+            fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            var scroll = bodyView.gameObject.AddComponent<ScrollRect>();
+            scroll.viewport = bodyView.rectTransform;
+            scroll.content = _detailBody.rectTransform;
+            scroll.horizontal = false;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+            scroll.scrollSensitivity = 24f;
             _detailBody.lineSpacing = 1.12f;
-            _detailBarBack = UiKit.Fill(_place, "bar", dx, 118f, 72f, 3f, new Color(0f, 0f, 0f, 0.6f));
-            _detailBarFill = UiKit.Fill(_place, "bar fill", dx, 118f, 0f, 3f, new Color(0.66f, 0.82f, 1f, 0.95f));
+            _detailBarBack = UiKit.Fill(_place, "bar", dx, 89f, 72f, 3f, new Color(0f, 0f, 0f, 0.6f));
+            _detailBarFill = UiKit.Fill(_place, "bar fill", dx, 89f, 0f, 3f, new Color(0.66f, 0.82f, 1f, 0.95f));
             // Critique 7 #3: nine lines in six colours. The card says three things; the rest waits behind 자세히.
-            var more = ui.Button(_place, "자세히", dx + dw - 64f, 222f, 64f, 20f, () => { _cardFull = !_cardFull; _stamp = -1; });
+            var more = ui.Button(_place, "자세히", dx + dw - 92f, 195f, 84f, 28f, () => { _cardFull = !_cardFull; _stamp = -1; });
             _moreLabel = more.GetComponentInChildren<Text>();
+            _moreLabel.fontSize = 15;
 
             // ---------- pickers ----------
             // Critique 6: the skill row and the 21 glyphs stood under the card at once. A switch shows one picker at a time.
+            UiKit.Fill(_place, "picker rule", 20f, 248f, W - 40f, 1f, UiKit.Line);
             for (int k = 0; k < 2; k++)
             {
                 int kind = k;
-                var b = ui.Button(_place, k == 0 ? "스킬 바꾸기" : "보조 문양", dx + k * 124f, 258f, 120f, 22f, () => ShowPicker(kind == 1));
+                var b = ui.Button(_place, k == 0 ? "스킬 바꾸기" : "보조 문양", 20f + k * 126f, 259f, 120f, 28f, () => ShowPicker(kind == 1));
                 _pickText[k] = b.GetComponentInChildren<Text>();
-                _pickBar[k] = UiKit.Fill(_place, "pick bar", dx + k * 124f, 278f, 120f, 2f, UiKit.Gold);
+                _pickText[k].fontSize = 16;
+                _pickBar[k] = UiKit.Fill(_place, "pick bar", 20f + k * 126f, 285f, 120f, 2f, UiKit.Gold);
             }
-            _skillLabel = UiKit.Label(_place, "", dx, 290f, dw, 14f, 12, TextAnchor.UpperLeft, UiKit.Dim);
+            _skillLabel = UiKit.Label(_place, "", 290f, 258f, W - 316f, 29f, 15, TextAnchor.MiddleRight, UiKit.Dim);
             // Every icon carries its name underneath (loop 2 P0: 31 nameless icons; "확산" could not be found).
-            _skillGrid = UiKit.Rect(_place, "skills", dx, 306f, dw, 60f);
-            _preview = UiKit.Label(_place, "", dx, 412f, dw, 30f, 12, TextAnchor.UpperLeft, UiKit.Ink);
-            _sigilLabel = UiKit.Label(_place, "", dx, 290f, dw, 14f, 12, TextAnchor.UpperLeft, UiKit.Dim);
-            _sigilGrid = UiKit.Rect(_place, "sigils", dx, 306f, dw, 96f);
+            _skillGrid = UiKit.Rect(_place, "skills", 26f, 303f, W - 52f, 140f);
+            _preview = UiKit.Label(_place, "", 26f, 449f, W - 52f, 48f, 15, TextAnchor.UpperLeft, UiKit.Ink);
+            _sigilLabel = UiKit.Label(_place, "", 290f, 258f, W - 316f, 29f, 15, TextAnchor.MiddleRight, UiKit.Dim);
+            _sigilGrid = UiKit.Rect(_place, "sigils", 26f, 303f, W - 52f, 140f);
             for (int i = 0; i < AllSigils.Length; i++)
             {
                 var g = AllSigils[i];
-                var frame = UiKit.Fill(_sigilGrid, "sigil", (i % 11) * 36f, (i / 11) * 48f, 34f, 34f, new Color(0.08f, 0.07f, 0.07f, 0.95f));
+                var frame = UiKit.Fill(_sigilGrid, "sigil", (i % 11) * 90f, (i / 11) * 71f, 84f, 66f, new Color(0.08f, 0.07f, 0.07f, 0.95f));
                 frame.raycastTarget = true;
-                var icon = ui.Sprite(frame.transform, SigilIcon(g), 1f, 1f, 32f, 32f); // 16 px glyphs at ×2
+                var icon = ui.Sprite(frame.transform, SigilIcon(g), 26f, 2f, 32f, 32f); // 16 px glyphs at ×2
                 string head = g == Sigil.None ? "빼기" : SkillCard.Head(GameText.Sigil(g));
                 if (head.StartsWith("변환: ", StringComparison.Ordinal)) head = "→" + head.Substring(4); // "변환: 잿불" ran into its neighbours
-                var nm = UiKit.Label(frame.transform, head, -2f, 35f, 38f, 10f, 8, TextAnchor.UpperCenter, UiKit.Dim);
-                nm.horizontalOverflow = HorizontalWrapMode.Overflow;
+                UiKit.Label(frame.transform, head, 1f, 35f, 82f, 29f, 14, TextAnchor.UpperCenter, UiKit.Ink);
                 var ptr = frame.gameObject.AddComponent<UiPointer>();
                 ptr.LeftClick += () => { _world.SetCustomSigil(_slot, g); Changed(); };
-                ptr.Enter += () => { _hoverPreview++; _preview.text = g == Sigil.None ? "문양 빼기 — 이 칸의 문양을 없앱니다." : "<color=#a8c4ff>◈ " + GameText.Sigil(g) + "</color>  <color=#8a8178>이 칸과 다음 칸에 적용</color>"; }; // UX plan B3
-                ptr.Exit += () => { _hoverPreview = Math.Max(0, _hoverPreview - 1); _preview.text = PreviewIdle; };
+                ptr.Enter += () => { _hoverPreview++; _preview.text = g == Sigil.None ? "문양 빼기 — 이 칸의 문양을 없앱니다." : "<color=#a8c4ff>◈ " + GameText.Sigil(g) + "</color>  <color=#afa492>이 칸과 다음 칸에 적용</color>"; }; // UX plan B3
+                ptr.Exit += () => { _hoverPreview = Math.Max(0, _hoverPreview - 1); _preview.text = ""; };
                 _sigilCells.Add((frame, icon, ptr));
             }
 
             var presets = SkillBook.PresetsFor(world.Hero.ClassId);
-            UiKit.Label(_presetTab, "추천 배치", 40f, 24f, 300f, 16f, 14, TextAnchor.UpperLeft, UiKit.Gold, title: true);
+            UiKit.Label(_presetTab, "추천 배치", 40f, 14f, 300f, 26f, 20, TextAnchor.UpperLeft, UiKit.Gold, title: true);
             UiKit.Label(_presetTab, "직업에 맞춘 네 칸 구성입니다. 누르면 바로 바뀌고, 스킬 배치 탭에서 칸을 고치면 '직접 배치'가 됩니다.",
-                40f, 46f, W - 80f, 16f, 12, TextAnchor.UpperLeft, UiKit.Dim);
+                40f, 46f, W - 80f, 24f, 16, TextAnchor.UpperLeft, UiKit.Dim);
             // Two columns of roomy buttons (they were a cramped row under the pickers).
             float bw = (W - 80f - 12f) / 2f;
             for (int i = 0; i < presets.Length; i++)
             {
                 int idx = i;
-                var pb = ui.Button(_presetTab, presets[i].Name, 40f + (i % 2) * (bw + 12f), 74f + (i / 2) * 34f, bw, 28f, () => { _world.SetPreset(idx); Changed(); });
+                var pb = ui.Button(_presetTab, presets[i].Name, 40f + (i % 2) * (bw + 12f), 86f + (i / 2) * 44f, bw, 36f, () => { _world.SetPreset(idx); Changed(); });
                 // Critique 6 #9: each set shows its four skills, the name after them (left-aligned).
                 var ring = presets[i].Ring;
                 for (int k = 0; k < 4 && ring != null && k < ring.Length; k++)
@@ -199,18 +202,19 @@ namespace Lanternkeeper.View
                     ic.raycastTarget = false;
                 }
                 var pt = pb.GetComponentInChildren<Text>();
+                pt.fontSize = 16;
                 pt.alignment = TextAnchor.MiddleLeft;
                 pt.rectTransform.offsetMin = new Vector2(112f, pt.rectTransform.offsetMin.y);
                 _presets.Add(pb);
             }
-            float py = 74f + ((presets.Length + 1) / 2) * 34f + 18f;
+            float py = 86f + ((presets.Length + 1) / 2) * 44f + 18f;
             UiKit.Fill(_presetTab, "rule", 40f, py - 8f, W - 80f, 1f, UiKit.Line);
             // 고리 시험 (재기획 §5.6): every order of these skills hunted 40 s from this moment, best first.
             ui.Button(_presetTab, "순서 시험", 40f, py + 4f, 160f, 24f, RunTrial);
-            UiKit.Label(_presetTab, "지금 네 스킬의 순서를 모두 40초씩 사냥해 보고 가장 센 순서를 알려 줍니다.", 212f, py + 9f, W - 252f, 16f, 12, TextAnchor.UpperLeft, UiKit.Dim);
+            UiKit.Label(_presetTab, "지금 네 스킬의 순서를 모두 40초씩 사냥해 보고 가장 센 순서를 알려 줍니다.", 212f, py + 9f, W - 252f, 22f, 15, TextAnchor.UpperLeft, UiKit.Dim);
             // 갈래별 스킬 세트 (희승 11-22): a card of that branch switches back to what is kept here.
             ui.Button(_presetTab, "이 갈래 세트로 저장", 40f, py + 36f, 160f, 24f, () => { _world.SaveBranchSet(); Changed(); });
-            UiKit.Label(_presetTab, "지금 배치를 이 갈래의 기본 세트로 기억합니다. 갈래 카드를 고르면 이 세트로 돌아옵니다.", 212f, py + 41f, W - 252f, 16f, 12, TextAnchor.UpperLeft, UiKit.Dim);
+            UiKit.Label(_presetTab, "지금 배치를 이 갈래의 기본 세트로 기억합니다. 갈래 카드를 고르면 이 세트로 돌아옵니다.", 212f, py + 41f, W - 252f, 22f, 15, TextAnchor.UpperLeft, UiKit.Dim);
             _trial = UiKit.Rect(_presetTab, "trial", W - 40f - 330f, 70f, 330f, 200f);
             var tc = _trial.gameObject.AddComponent<Canvas>();
             tc.overrideSorting = true;
@@ -224,7 +228,7 @@ namespace Lanternkeeper.View
             SetVisible(false);
         }
 
-        const float TabH = 26f;
+        const float TabH = 78f;
         readonly RectTransform _place, _resTab, _presetTab;
         readonly Text[] _tabText = new Text[3];
         readonly Image[] _tabBar = new Image[3];
@@ -255,7 +259,9 @@ namespace Lanternkeeper.View
             _skillLabel.gameObject.SetActive(!sigil);
             _skillGrid.gameObject.SetActive(!sigil);
             _sigilLabel.gameObject.SetActive(sigil);
-            _sigilGrid.gameObject.SetActive(sigil);
+            _sigilGrid.gameObject.SetActive(sigil && _world.Hero.IntegratedLevel >= SkillBook.SigilLevel);
+            _preview.text = "";
+            _hoverPreview = 0;
             for (int i = 0; i < 2; i++) { _pickText[i].color = (i == 1) == sigil ? UiKit.Gold : UiKit.Dim; _pickBar[i].enabled = (i == 1) == sigil; }
         }
 
@@ -284,7 +290,7 @@ namespace Lanternkeeper.View
             double baseDmg = 0;
             foreach (var r in results) if (string.Join("|", r.Order) == now) baseDmg = r.Damage;
             bool hasBase = baseDmg > 0; // the order in use was not among the trial's: show the ranks without a gain
-            _trialBits.Add(UiKit.Label(_trial, "<color=#ffcf5a>순서 시험</color>  <color=#8a8178>순서 " + results.Count + "가지 · 각 40초</color>", 10f, 8f, 310f, 14f, 12, TextAnchor.UpperLeft, UiKit.Ink).gameObject);
+            _trialBits.Add(UiKit.Label(_trial, "<color=#ffcf5a>순서 시험</color>  <color=#afa492>순서 " + results.Count + "가지 · 각 40초</color>", 10f, 8f, 310f, 14f, 12, TextAnchor.UpperLeft, UiKit.Ink).gameObject);
             for (int k = 0; k < results.Count && k < 5; k++)
             {
                 var r = results[k];
@@ -298,7 +304,7 @@ namespace Lanternkeeper.View
                 }
                 double gain = hasBase ? r.Damage / baseDmg - 1.0 : 0.0;
                 bool current = string.Join("|", r.Order) == now;
-                string g = current ? "<color=#8a8178>현재 순서</color>" : !hasBase ? "<color=#8a8178>" + (k + 1) + "위</color>"
+                string g = current ? "<color=#afa492>현재 순서</color>" : !hasBase ? "<color=#afa492>" + (k + 1) + "위</color>"
                     : (gain >= 0 ? "<color=#9fd28a>피해 +" : "<color=#d08a6a>피해 ") + (gain * 100).ToString("0") + "%</color>";
                 _trialBits.Add(UiKit.Label(_trial, g, 134f, y + 6f, 100f, 14f, 12, TextAnchor.UpperLeft, UiKit.Ink).gameObject);
                 if (!current)
@@ -328,7 +334,12 @@ namespace Lanternkeeper.View
             _stamp = -1;
         }
 
-        public void SelectSlot(int slot) { _slot = Math.Max(0, Math.Min(3, slot)); _stamp = -1; }
+        public void SelectSlot(int slot)
+        {
+            _slot = Math.Max(0, Math.Min(3, slot));
+            _detailBody.rectTransform.anchoredPosition = Vector2.zero;
+            _stamp = -1;
+        }
 
         /// <summary>Raised after a click changes the ring, so the game saves soon (the keys already do).</summary>
         public Action OnChanged;
@@ -389,7 +400,7 @@ namespace Lanternkeeper.View
             var ring = h.Ring;
             int open = SkillBook.SlotsAt(h.IntegratedLevel);
             _title.text = "스킬 배치 · " + SkillBook.ClassName(h.ClassId)
-                + (h.UseCustomRing ? "  <color=#9a948c>직접 배치</color>" : "  <color=#9a948c>배치: 「" + SkillBook.PresetsFor(h.ClassId)[h.Preset].Name + "」 (추천 배치)</color>"); // it names the set in use, not a recommendation (loop 2)
+                + (h.UseCustomRing ? "  <color=#b6a994>직접 배치</color>" : "  <color=#b6a994>배치: 「" + SkillBook.PresetsFor(h.ClassId)[h.Preset].Name + "」 (추천 배치)</color>"); // it names the set in use, not a recommendation (loop 2)
             // Basic attacks have no drawn icon of their own: the class weapon stands in.
             var basic = SkillBook.BasicFor(h.ClassId);
             // UX plan B8: the class's own weapon (all four showed the same sword).
@@ -414,8 +425,7 @@ namespace Lanternkeeper.View
                 h.SkillUses.TryGetValue(s.BaseId, out int uses);
                 int lv = SkillBook.SkillLevel(uses);
                 // The slot's element in its colour first: four shock skills read as four icons before (loop 2).
-                _levels[i].text = "숙련 " + lv + (SkillBook.LevelCopies(lv) > 0 ? "  <color=#ffd38a>분신 " + SkillBook.LevelCopies(lv) + "</color>" : "")
-                    + "\n" + SkillCard.Elem(ElementOf(ring, i));
+                _levels[i].text = "숙련 " + lv + "\n" + SkillCard.Elem(ElementOf(ring, i));
                 SetBar(_barFill[i], Progress(uses, lv), SlotSize);
             }
 
@@ -436,12 +446,12 @@ namespace Lanternkeeper.View
                 if (wrap) _links[i].color = Color.clear;
                 else Line(_links[i], from, to, forward ? 2f : 1f, col);
                 var mid = (from + to) / 2f;
-                _linkNames[i].rectTransform.anchoredPosition = wrap ? new Vector2(Mathf.Round(Center.x - 45f), -Mathf.Round(RowY + SlotSize + 44f))
+                _linkNames[i].rectTransform.anchoredPosition = wrap ? new Vector2(Mathf.Round(218f - 48f), -Mathf.Round(RowY + SlotSize + 54f))
                     : new Vector2(Mathf.Round(mid.x - 45f), -Mathf.Round(mid.y - 26f));
                 // UX plan B4: the link names the meeting — "잿불→서리 파쇄" — or says plainly that nothing goes off.
                 string name = res == Resonance.None ? "" : forward
                     ? "<color=#cfe9b4>" + FxView.ResonanceName(res) + " ✓</color>" // the pair is spelled out in the table below
-                    : res == Resonance.Stack ? "<color=#8a8178>중첩</color>" : "<color=#8a8178>약공명</color>";
+                    : res == Resonance.Stack ? "<color=#afa492>중첩</color>" : "<color=#afa492>약공명</color>";
                 _linkNames[i].text = j == 0 && name.Length > 0 ? "4 → 1  " + name : name;
             }
 
@@ -450,10 +460,11 @@ namespace Lanternkeeper.View
             var hint = ResonanceHint(ring, open);
             bool firing = hint.StartsWith("지금 공명 <color=#ffcf5a>", StringComparison.Ordinal);
             _resHint.text = h.UseCustomRing ? hint
-                : "<color=#8a8178>추천 배치 「" + SkillBook.PresetsFor(h.ClassId)[h.Preset].Name + "」 사용 중</color>" + (firing ? "\n" + hint : "");
+                : "<color=#afa492>추천 배치 「" + SkillBook.PresetsFor(h.ClassId)[h.Preset].Name + "」 사용 중</color>" + (firing ? "\n" + hint : "");
 
             // Detail of the chosen slot.
             var sel = _slot < open ? ring.Slots[_slot] : null;
+            _moreLabel.transform.parent.gameObject.SetActive(sel != null);
             if (sel == null)
             {
                 _detailIcon.enabled = false;
@@ -475,7 +486,7 @@ namespace Lanternkeeper.View
                 {
                     bool byUses = uses >= sel.EvolveUses, bySigil = ring.ModsFor(_slot).Has(sel.EvolveSigil), byEssence = h.Has(sel.EvolveEssence);
                     string Mark(bool ok) => ok ? "<color=#9fd28a>✓</color>" : "<color=#6a645c>·</color>";
-                    sb.Append("\n<color=#8a8178>진화 조건 (셋 중 둘)</color>  ").Append(Mark(byUses)).Append(" 사용 ").Append(Math.Min(uses, sel.EvolveUses).ToString("N0")).Append('/').Append(sel.EvolveUses.ToString("N0"))
+                    sb.Append("\n<color=#afa492>진화 조건 (셋 중 둘)</color>  ").Append(Mark(byUses)).Append(" 사용 ").Append(Math.Min(uses, sel.EvolveUses).ToString("N0")).Append('/').Append(sel.EvolveUses.ToString("N0"))
                       .Append("   ").Append(Mark(bySigil)).Append(" 문양 ").Append(sel.EvolveSigilName)
                       .Append("   ").Append(Mark(byEssence)).Append(" 전설·고유 효과"); // the glossary's name for 정수 (loop 3)
                 }
@@ -506,7 +517,7 @@ namespace Lanternkeeper.View
             // The chosen one by name beside each grid title (loop 1 P0-5).
             var chosen = ring.Sigils[_slot];
             _skillLabel.text = "이 칸에 배치할 스킬" + (sel != null ? "  <color=#f2e6cf>· 지금: " + sel.Name + "</color>" : "");
-            if (_hoverPreview == 0) _preview.text = PreviewIdle; // follows the slot and glyph picked
+            if (_hoverPreview == 0) _preview.text = ""; // follows the slot and glyph picked
             _sigilLabel.text = sigilsOpen ? "보조 문양 (이 칸과 다음 칸에 적용)" + (chosen != Sigil.None ? "  <color=#a8c4ff>· 지금: " + SkillCard.Head(GameText.Sigil(chosen)) + "</color>" : "") : "보조 문양 · 통합 레벨 " + SkillBook.SigilLevel + "에서 개방";
             _sigilGrid.gameObject.SetActive(sigilsOpen && _pickSigil); // shown under its own switch (critique 6)
             for (int i = 0; i < _sigilCells.Count; i++)
@@ -523,11 +534,11 @@ namespace Lanternkeeper.View
         void AddSkillCell()
         {
             int i = _skillCells.Count;
-            var frame = UiKit.Fill(_skillGrid, "skill", (i % 11) * 38f, (i / 11) * 58f, 36f, 36f, new Color(0.08f, 0.07f, 0.07f, 0.95f));
+            var frame = UiKit.Fill(_skillGrid, "skill", (i % 11) * 90f, (i / 11) * 71f, 84f, 66f, new Color(0.08f, 0.07f, 0.07f, 0.95f));
             frame.raycastTarget = true;
-            var icon = _ui.Sprite(frame.transform, "icon/skill_ember_slash", 2f, 2f, 32f, 32f);
-            _skillNames.Add(UiKit.Label(frame.transform, "", -1f, 37f, 38f, 20f, 8, TextAnchor.UpperCenter, UiKit.Dim)); // two short lines under the icon
-            var badge = UiKit.Label(frame.transform, "", 0f, 0f, 34f, 12f, 12, TextAnchor.UpperRight, UiKit.Gold);
+            var icon = _ui.Sprite(frame.transform, "icon/skill_ember_slash", 26f, 2f, 32f, 32f);
+            _skillNames.Add(UiKit.Label(frame.transform, "", 2f, 35f, 80f, 29f, 14, TextAnchor.UpperCenter, UiKit.Ink)); // two short lines under the icon
+            var badge = UiKit.Label(frame.transform, "", 0f, 0f, 78f, 20f, 15, TextAnchor.UpperRight, UiKit.Gold);
             var ptr = frame.gameObject.AddComponent<UiPointer>();
             ptr.LeftClick += () =>
             {
@@ -536,7 +547,7 @@ namespace Lanternkeeper.View
                 Changed();
             };
             ptr.Enter += () => { _hoverPreview++; if (i < _available.Count) _preview.text = Preview(_available[i]); };
-            ptr.Exit += () => { _hoverPreview = Math.Max(0, _hoverPreview - 1); _preview.text = PreviewIdle; };
+            ptr.Exit += () => { _hoverPreview = Math.Max(0, _hoverPreview - 1); _preview.text = ""; };
             _skillCells.Add((frame, icon, badge, ptr));
         }
 
@@ -547,7 +558,7 @@ namespace Lanternkeeper.View
             var ring = h.Ring;
             int open = SkillBook.SlotsAt(h.IntegratedLevel);
             var sb = new StringBuilder();
-            sb.Append("<color=#f2e6cf>").Append(s.Name).Append("</color>  <color=#8a8178>").Append(ElementName(s.Elem))
+            sb.Append("<color=#f2e6cf>").Append(s.Name).Append("</color>  <color=#afa492>").Append(ElementName(s.Elem))
               .Append(" · 재사용 대기시간 ").Append(s.Cooldown.ToString("0.#")).Append("초</color>");
             if (_slot >= open) return sb.ToString();
             var conv = ring.ModsFor(_slot).Convert;
@@ -618,7 +629,7 @@ namespace Lanternkeeper.View
                 if (i < open && j < open && ring.Slots[i] != null && ring.Slots[j] != null) on.Add(Elements.Resolve(ElementOf(ring, i), ElementOf(ring, j)));
             }
             // 대공명 named here too (loop 4: the hunt showed "대공명 · 과부하" and this table never said what it was).
-            var sb = new StringBuilder("<color=#ffcf5a>공명표</color>  <color=#8a8178>각인 → 다음 칸 원소 = 터짐 · 공명이 오른쪽 구슬을 채우면 대공명</color>");
+            var sb = new StringBuilder("<color=#ffcf5a>공명표</color>  <color=#afa492>각인 → 다음 칸 원소 = 터짐 · 공명이 오른쪽 구슬을 채우면 대공명</color>");
             // No forward link at all: say so, and the nearest fix (loop 3 P0: a ring of 중첩/약공명 went unremarked).
             bool anyForward = false;
             foreach (var r in on) if (Elements.IsForward(r)) anyForward = true;
@@ -683,7 +694,7 @@ namespace Lanternkeeper.View
                 disc.sprite = UiKit.Disc(ui, 52, 0);
                 UiKit.Label(_resTab, SkillCard.Elem(Cycle[i].mark), a.x - 30f, a.y - 9f, 60f, 18f, 14, TextAnchor.MiddleCenter, UiKit.Ink, title: true);
             }
-            UiKit.Label(_resTab, "각인된 적을 화살표 방향의 다음 원소로 치면 터집니다", c.x - 170f, c.y + r + 40f, 340f, 16f, 12, TextAnchor.UpperCenter, UiKit.Dim);
+            UiKit.Label(_resTab, "각인된 적을 화살표 방향의 다음 원소로 치면 터집니다", c.x - 170f, c.y + r + 40f, 340f, 50f, 15, TextAnchor.UpperCenter, UiKit.Dim);
         }
 
         /// <summary>The 배치 tab's one line: which resonances this order sets off (or the nearest fix), the rules being on 공명표.</summary>
@@ -697,12 +708,12 @@ namespace Lanternkeeper.View
                 var r = Elements.Resolve(ElementOf(ring, i), ElementOf(ring, j));
                 if (Elements.IsForward(r) && !names.Contains(FxView.ResonanceName(r))) names.Add(FxView.ResonanceName(r));
             }
-            if (names.Count > 0) return "지금 공명 <color=#ffcf5a>" + string.Join(" · ", names) + "</color>  <color=#8a8178>규칙은 공명표 탭</color>";
+            if (names.Count > 0) return "지금 공명 <color=#ffcf5a>" + string.Join(" · ", names) + "</color>";
             var table = ResonanceTable(ring, open); // its second line names the nearest fix when there is none
             int a = table.IndexOf("\n<color=#ff9a6a>", StringComparison.Ordinal);
-            if (a < 0) return "<color=#8a8178>공명 없음 · 규칙은 공명표 탭</color>";
+            if (a < 0) return "<color=#afa492>공명 없음</color>";
             int b = table.IndexOf('\n', a + 1);
-            return table.Substring(a + 1, (b < 0 ? table.Length : b) - a - 1) + "\n<color=#8a8178>규칙은 공명표 탭</color>";
+            return table.Substring(a + 1, (b < 0 ? table.Length : b) - a - 1);
         }
 
         static Element ElementOf(SkillRing ring, int slot)
