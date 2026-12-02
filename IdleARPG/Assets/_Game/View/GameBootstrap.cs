@@ -653,7 +653,7 @@ namespace Lanternkeeper.View
                     {
                         if (over >= 0) { OpenFromMenu(over); goto AfterInput; }
                         bool panelOpen = _debug.Visible || _settings.Visible || _help.Visible || _journal.Visible || _mailbox.Visible || _gear.Visible
-                            || _camp.Visible || _talents.Visible || _codex.Visible || _ringPanel.Visible;
+                            || _camp.Visible || _talents.Visible || _codex.Visible || _ringPanel.Visible || _character.Visible;
                         if (!panelOpen && _minimap.Hit(cam, mp)) { _minimap.ToggleLarge(); goto AfterInput; }
                     }
                 }
@@ -685,10 +685,8 @@ namespace Lanternkeeper.View
                     if (kb.escapeKey.wasPressedThisFrame || (mouse != null && mouse.rightButton.wasPressedThisFrame)) _settings.Toggle();
                     goto AfterInput; // the panel takes the keys, but rendering and autosave go on below
                 }
-                // Any panel key closes the journal first (it is a full overlay).
-                if (_journal.Visible && (kb.tabKey.wasPressedThisFrame || kb.tKey.wasPressedThisFrame || kb.jKey.wasPressedThisFrame || kb.rKey.wasPressedThisFrame
-                    || kb.cKey.wasPressedThisFrame || kb.uKey.wasPressedThisFrame || kb.hKey.wasPressedThisFrame)) _journal.Toggle(_toasts.History);
-                if (kb.tabKey.wasPressedThisFrame || kb.iKey.wasPressedThisFrame) _gear.Toggle(); // I: Diablo II's inventory key
+                // Keyboard and HUD use the same panel rules, including the inventory/character pair.
+                if (kb.tabKey.wasPressedThisFrame || kb.iKey.wasPressedThisFrame) OpenFromMenu(0);
                 if (kb.fKey.wasPressedThisFrame) { _gear.CycleFilter(); _saveSoon = true; _toasts.Setting("자동 분해 · " + GearPanel.SalvageName(World.AutoSalvage) + (World.AutoSalvage < 0 ? "" : " (전설 이상·잠근 장비는 지킴)")); }
                 if (kb.pKey.wasPressedThisFrame) { World.SetPreset(World.Hero.Preset + 1); _saveSoon = true; _toasts.Setting("스킬 배치 · " + SkillBook.PresetsFor(World.Hero.ClassId)[World.Hero.Preset].Name); }
                 // K opens the character screen (희승 11-23: "k키로 직업 변경하려고 했더니 안되던데" - it wanted a second press
@@ -708,11 +706,11 @@ namespace Lanternkeeper.View
                     _saveSoon = true;
                     _toasts.Setting("방치 방식 · " + (World.FloorLock ? "층 고정 (지금 층에서 계속 사냥)" : World.CodexFirst ? "도감 먼저" : World.TopLoop ? "꼭대기 반복" : "끔 (계속 내려감)"));
                 }
-                if (kb.cKey.wasPressedThisFrame) { if (_talents.Visible) _talents.Toggle(); if (_camp.Visible) _camp.Toggle(); _character.Toggle(); } // Diablo II's character screen
-                if (kb.yKey.wasPressedThisFrame) { if (_gear.Visible) _gear.Toggle(); if (_character.Visible) _character.Toggle(); if (_talents.Visible) _talents.Toggle(); _camp.Toggle(); }
-                if (kb.tKey.wasPressedThisFrame) { if (_gear.Visible) _gear.Toggle(); if (_camp.Visible) _camp.Toggle(); _codex.Close(); _talents.Toggle(); }
-                if (kb.jKey.wasPressedThisFrame) { if (_gear.Visible) _gear.Toggle(); if (_camp.Visible) _camp.Toggle(); if (_talents.Visible) _talents.Toggle(); if (_ringPanel.Visible) _ringPanel.Toggle(); _codex.Toggle(); }
-                if (kb.rKey.wasPressedThisFrame) { if (_gear.Visible) _gear.Toggle(); if (_camp.Visible) _camp.Toggle(); if (_talents.Visible) _talents.Toggle(); _codex.Close(); _ringPanel.Toggle(); }
+                if (kb.cKey.wasPressedThisFrame) OpenFromMenu(9);
+                if (kb.yKey.wasPressedThisFrame) OpenFromMenu(3);
+                if (kb.tKey.wasPressedThisFrame) OpenFromMenu(2);
+                if (kb.jKey.wasPressedThisFrame) OpenFromMenu(4);
+                if (kb.rKey.wasPressedThisFrame) OpenFromMenu(1);
                 if (_ringPanel.Visible)
                 {
                     for (int i = 0; i < 4; i++)
@@ -742,8 +740,8 @@ namespace Lanternkeeper.View
                 if (kb.vKey.wasPressedThisFrame) _view.Numbers.Toggle();
                 // Z was only the minimap; for five seconds after a hand salvage it puts the piece back first (UX plan A7).
                 if (kb.zKey.wasPressedThisFrame && !_gear.TryUndoSalvage()) _minimap.Toggle();
-                if (kb.hKey.wasPressedThisFrame) _help.Toggle();
-                if (kb.uKey.wasPressedThisFrame) _mailbox.Toggle();
+                if (kb.hKey.wasPressedThisFrame) OpenFromMenu(8);
+                if (kb.uKey.wasPressedThisFrame) OpenFromMenu(5);
                 if (kb.gKey.wasPressedThisFrame) OpenFromMenu(6); // 사냥 일지
                 if (_mailbox.Visible)
                 {
@@ -761,15 +759,16 @@ namespace Lanternkeeper.View
                 {
                     _zoomMul = Mathf.Clamp(_zoomMul * (wheel > 0f ? 1.12f : 1f / 1.12f), 0.6f, 1.8f); // the wheel nudges the growth zoom
                 }
-                // Esc closes the panel, else leaves fullscreen. It never quits: the window has a close button.
+                // Esc closes the open panel or opens Settings when no panel is open.
                 // Right click closes the open panel, like Esc, but never opens the settings.
                 bool rightClick = mouse != null && mouse.rightButton.wasPressedThisFrame && !overGui;
-                bool anyPanel = _help.Visible || _journal.Visible || _mailbox.Visible || _gear.Visible || _camp.Visible || _talents.Visible || _codex.Visible || _ringPanel.Visible;
+                bool anyPanel = _help.Visible || _journal.Visible || _mailbox.Visible || _gear.Visible || _camp.Visible || _talents.Visible || _codex.Visible || _ringPanel.Visible || _character.Visible;
                 if (kb.escapeKey.wasPressedThisFrame || (rightClick && anyPanel))
                 {
                     if (_help.Visible) _help.Toggle();
                     else if (_journal.Visible) _journal.Toggle(_toasts.History);
                     else if (_mailbox.Visible) _mailbox.Toggle();
+                    else if (_character.Visible) _character.Toggle();
                     else if (_gear.Visible) _gear.Toggle();
                     else if (_camp.Visible) _camp.Toggle();
                     else if (_talents.Visible) _talents.Toggle();
