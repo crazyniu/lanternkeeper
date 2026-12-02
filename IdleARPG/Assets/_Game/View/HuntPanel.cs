@@ -107,66 +107,96 @@ namespace Lanternkeeper.View
         }
     }
 
-    /// <summary>
-    /// 전설 획득 배너 (1122_numbers_loot.md: 전설은 지속 빔 + 상단 배너): a legendary or ★ find shows its name at the top of the
-    /// screen for two seconds, popping in, in its rarity's colour; more than one waits its turn.
-    /// </summary>
+    /// <summary>Starred finds below legendary rarity wait their turn beneath the boss bar.</summary>
     public sealed class LootBanner
     {
+        const float Width = 320f, Top = 82f;
+        const float In = 0.15f, Hold = 1.9f, Out = 0.45f;
+
+        readonly UiKit _ui;
         readonly RectTransform _root;
-        readonly Text _title, _sub;
-        readonly Image _glow;
+        readonly CanvasGroup _group;
+        readonly Text _name, _detail;
+        readonly Image _icon;
         readonly Queue<Item> _queue = new Queue<Item>();
         float _t = -1f;
-        const float In = 0.15f, Hold = 1.9f, Out = 0.45f;
 
         public LootBanner(UiKit ui)
         {
-            _root = UiKit.Rect(ui.Root, "Loot Banner", 0f, 0f, 560f, 54f);
-            _root.anchorMin = _root.anchorMax = new Vector2(0.5f, 1f);
-            _root.pivot = new Vector2(0.5f, 1f);
-            _root.anchoredPosition = new Vector2(0f, -64f);
-            _glow = UiKit.Fill(_root, "glow", -60f, -26f, 680f, 106f, Color.clear);
-            _glow.sprite = UiKit.Glow(ui, 64);
-            UiKit.Fill(_root, "plate", 40f, 4f, 480f, 46f, new Color(0.03f, 0.02f, 0.03f, 0.75f));
-            _title = UiKit.Label(_root, "", 0f, 8f, 560f, 22f, 18, TextAnchor.UpperCenter, UiKit.Gold, title: true);
-            _sub = UiKit.Label(_root, "", 0f, 31f, 560f, 14f, 11, TextAnchor.UpperCenter, UiKit.Dim);
+            _ui = ui;
+            _root = UiKit.Rect(ui.Root, "Starred drop", 0f, Top, Width, 0f);
+            _root.anchorMin = _root.anchorMax = _root.pivot = new Vector2(0.5f, 1f);
+            _root.SetAsFirstSibling();
+            _group = _root.gameObject.AddComponent<CanvasGroup>();
+            _group.blocksRaycasts = false;
+            var plate = _root.gameObject.AddComponent<Image>();
+            plate.color = new Color(0.065f, 0.052f, 0.048f, 0.94f);
+            plate.raycastTarget = false;
+
+            var layout = _root.gameObject.AddComponent<VerticalLayoutGroup>();
+            layout.padding = new RectOffset(64, 12, 8, 10);
+            layout.spacing = 2f;
+            layout.childControlWidth = layout.childControlHeight = true;
+            layout.childForceExpandWidth = true;
+            layout.childForceExpandHeight = false;
+            _root.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            var iconFrame = ui.Sprite(_root, "ui/ui2_cell", 10f, 0f, 44f, 44f, sliced: true);
+            iconFrame.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            var cell = iconFrame.rectTransform;
+            cell.anchorMin = cell.anchorMax = cell.pivot = new Vector2(0f, 0.5f);
+            _icon = ui.Sprite(cell, "ui/dot", 4f, 4f, 36f, 36f);
+            _detail = UiKit.Label(_root, "", 0f, 0f, 0f, 0f, 15, color: UiKit.Gold);
+            _name = UiKit.Label(_root, "", 0f, 0f, 0f, 0f, 21, title: true);
             _root.gameObject.SetActive(false);
         }
 
         public void OnTick(List<SimEvent> events)
         {
             foreach (var ev in events)
-                // 11-24: a legendary or unique has its own card (LootReveal); the banner keeps the ★ finds under them.
-                if (ev.Type == SimEventType.Drop && ev.Item != null && ItemStyle.IsJackpot(ev.Item) && ev.Item.Rarity < Rarity.Legendary && _queue.Count < 3) _queue.Enqueue(ev.Item);
+                if (ev.Type == SimEventType.Drop && ev.Item != null && ev.Item.GreaterCount > 0 &&
+                    ev.Item.Rarity < Rarity.Legendary && _queue.Count < 3)
+                    _queue.Enqueue(ev.Item);
         }
 
-        public void Update(float dt)
+        public void Update(float dt, bool hidden)
         {
+            if (hidden)
+            {
+                _root.gameObject.SetActive(false);
+                return;
+            }
             if (_t < 0f)
             {
                 if (_queue.Count == 0) return;
                 var item = _queue.Dequeue();
-                var col = ItemStyle.Color(item.Rarity);
-                int stars = item.GreaterCount;
-                _title.text = "<color=" + ItemStyle.Hex(item.Rarity) + ">" + (stars > 0 ? new string('★', stars) + " " : "") + item.Name + "</color>";
-                _sub.text = ItemStyle.RarityName(item.Rarity) + " 획득";
-                _glow.color = new Color(col.r, col.g, col.b, 0f);
+                _icon.sprite = _ui.Catalog.Get(ItemStyle.Icon(item));
+                _name.text = item.Name;
+                _name.color = ItemStyle.Color(item.Rarity);
+                _detail.text = ItemStyle.RarityName(item.Rarity) + "   " + new string('★', item.GreaterCount);
                 _t = 0f;
-                _root.gameObject.SetActive(true);
-                _root.SetSiblingIndex(0); // under every window (11-24: it printed over a window's title)
             }
+            _root.gameObject.SetActive(true);
             _t += dt;
-            float a = _t < In ? _t / In : _t < In + Hold ? 1f : 1f - (_t - In - Hold) / Out;
-            float pop = _t < In ? Mathf.Lerp(1.25f, 1f, _t / In) : 1f;
-            _root.localScale = new Vector3(pop, pop, 1f);
-            foreach (var g in _root.GetComponentsInChildren<Graphic>())
+            if (_t >= In + Hold + Out)
             {
-                var c = g.color;
-                c.a = g == _glow ? 0.45f * a : g is Text ? a : 0.75f * a;
-                g.color = c;
+                _root.gameObject.SetActive(false);
+                _t = -1f;
+                return;
             }
-            if (_t >= In + Hold + Out) { _t = -1f; _root.gameObject.SetActive(false); }
+            float entry = Mathf.Clamp01(_t / In);
+            _group.alpha = Mathf.Min(entry, (In + Hold + Out - _t) / Out);
+
+            float screenWidth = _ui.Size.x;
+            float left = Mathf.Min(352f, screenWidth * 0.31f) + 28f;
+            float right = screenWidth - MinimapView.Margin - MinimapView.DockWidth - 12f;
+            float room = right - left;
+            bool belowSidePanels = room < 190f;
+            float width = belowSidePanels ? Mathf.Min(Width, screenWidth - 32f) : Mathf.Min(Width, room);
+            float center = belowSidePanels ? screenWidth * 0.5f
+                : Mathf.Clamp(screenWidth * 0.5f, left + width * 0.5f, right - width * 0.5f);
+            _root.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, width);
+            _root.anchoredPosition = new Vector2(center - screenWidth * 0.5f, -(belowSidePanels ? 284f : Top) + (1f - entry) * 4f);
         }
     }
 }

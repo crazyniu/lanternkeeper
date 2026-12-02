@@ -141,7 +141,7 @@ namespace Lanternkeeper.View
             _hunt = new HuntPanel(_ui, _minimap);
             _banner = new LootBanner(_ui);
             _tips = new FirstTips(_hudBar.ProgressPanel); // UX plan D4: first-time lines
-            _eventPrompt = new EventPrompt(_ui); // UX plan D7: the event's choices as a box over the windows
+            _eventPrompt = new EventPrompt(_ui, World, _minimap);
             _reveal = new LootReveal(_ui); // 11-24: a legendary or unique find gets its own card
             _reveal.OnOpenBag = () => { if (!_gear.Visible) OpenFromMenu(0); };
             _reveal.OnEquipped = () => _saveSoon = true;
@@ -602,14 +602,15 @@ namespace Lanternkeeper.View
                 || _mailbox.Visible || _settings.Visible || _help.Visible || _journal.Visible || _debug.Visible;
             if (reading && World.Hero.AugOffer != null && !_augment.Visible) World.Hero.AugOfferAt = World.Time;
             _augment.Update(Time.deltaTime, World, !_offline.Visible && !_classSelect.Visible && !reading);
-            // The hunt board steps aside while a window is open: windows cut it down to bare numbers (loop 2 P0).
-            _hunt.Update(World, Time.unscaledDeltaTime, !_uiHidden && !_offline.Visible && !_classSelect.Visible && !reading);
-            _tips.Hidden = _uiHidden || _offline.Visible || _classSelect.Visible || _augment.Visible || reading;
+            bool hidden = _uiHidden || _offline.Visible || _classSelect.Visible || reading;
+            bool choosingAugment = _augment.Visible || World.Hero.AugOffer != null;
+            _eventPrompt.Render(World, hidden || choosingAugment);
+            _hunt.Update(World, Time.unscaledDeltaTime, !hidden && !_eventPrompt.Visible);
+            _tips.Hidden = hidden || choosingAugment;
             _tips.Render(Time.unscaledDeltaTime);
-            // Under an open window it waits (critique 6: the box lay over the skill card); its own timer still picks the default.
-            _eventPrompt.Render(World, _uiHidden || _offline.Visible || _classSelect.Visible || _anyWindowWas || _character.Visible);
-            _reveal.Render(World, _uiHidden || _offline.Visible || _classSelect.Visible || _anyWindowWas || _character.Visible); // never over a window
-            _banner.Update(Time.unscaledDeltaTime);
+            bool deferLoot = hidden || choosingAugment || _eventPrompt.Visible;
+            _reveal.Render(World, deferLoot);
+            _banner.Update(Time.unscaledDeltaTime, deferLoot || _reveal.Visible);
 
             var kb = UnityEngine.InputSystem.Keyboard.current;
             var mouse = UnityEngine.InputSystem.Mouse.current;
@@ -713,7 +714,7 @@ namespace Lanternkeeper.View
                     for (int i = 0; i < 8; i++)
                         if ((i == 0 ? kb.digit1Key : i == 1 ? kb.digit2Key : i == 2 ? kb.digit3Key : i == 3 ? kb.digit4Key : i == 4 ? kb.digit5Key : i == 5 ? kb.digit6Key : i == 6 ? kb.digit7Key : kb.digit8Key).wasPressedThisFrame && _camp.Buy(i)) _saveSoon = true;
                 }
-                else if (World.PendingEvent != null)
+                else if (_eventPrompt.Visible)
                 {
                     if (kb.digit1Key.wasPressedThisFrame) World.ChooseEvent(0);
                     else if (kb.digit2Key.wasPressedThisFrame) World.ChooseEvent(1);
