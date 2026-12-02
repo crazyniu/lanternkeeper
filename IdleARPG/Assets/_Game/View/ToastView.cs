@@ -21,6 +21,7 @@ namespace Lanternkeeper.View
             public Image Glow, Back, Bar, Icon;
             public Text Text;
             public CanvasGroup Group;
+            public VerticalLayoutGroup Layout;
             public string Key;
             public int Count;
             public float T, Life;
@@ -32,16 +33,22 @@ namespace Lanternkeeper.View
         readonly RectTransform _root;
         readonly List<Card> _cards = new List<Card>();
         const int Max = 4;
-        const float CardW = 240f, CardH = 30f, Gap = 4f;
 
         /// <summary>F2 hides the screen furniture: the cards keep counting in the journal, unseen.</summary>
         public bool Hidden { get => !_root.gameObject.activeSelf; set => _root.gameObject.SetActive(!value); }
 
-        public ToastView(UiKit ui)
+        public ToastView(UiKit ui, RectTransform progressPanel)
         {
             _ui = ui;
-            // Made right after the GUI canvas: every window built later draws over it, the HUD goes first under it.
-            _root = UiKit.Rect(ui.Root, "Toasts", 8f, 8f, CardW, (CardH + Gap) * Max);
+            _root = UiKit.Rect(progressPanel, "Toasts", 0f, 6f, 0f, 0f);
+            _root.anchorMin = Vector2.zero;
+            _root.anchorMax = Vector2.right;
+            _root.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            var stack = _root.gameObject.AddComponent<VerticalLayoutGroup>();
+            stack.spacing = 4f;
+            stack.childControlWidth = stack.childControlHeight = true;
+            stack.childForceExpandHeight = false;
+            _root.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
             LoadHistory();
         }
 
@@ -380,7 +387,7 @@ namespace Lanternkeeper.View
                     c.Count++;
                     c.Text.text = text + "  <color=#8a8178>×" + c.Count + "</color>";
                     c.T = Mathf.Min(c.T, 0.2f);
-                    Fit(c);
+                    c.Root.SetAsFirstSibling();
                     return;
                 }
 
@@ -400,35 +407,31 @@ namespace Lanternkeeper.View
             bool hasIcon = icon != null && _ui.Catalog.Has(icon);
             card.Icon.enabled = hasIcon;
             if (hasIcon) card.Icon.sprite = _ui.Catalog.Get(icon);
-            card.Text.rectTransform.anchoredPosition = new Vector2(hasIcon ? 34f : 10f, -8f);
+            card.Layout.padding = new RectOffset(hasIcon ? 40 : 12, 12, 6, 6);
             card.Bar.color = bar;
             card.Root.gameObject.SetActive(true);
-            Fit(card);
-        }
-
-        /// <summary>The card grows with its line (never narrower than the standard width).</summary>
-        static void Fit(Card c)
-        {
-            float w = Mathf.Max(CardW, Mathf.Ceil(c.Text.rectTransform.anchoredPosition.x + c.Text.preferredWidth + 10f));
-            c.Root.sizeDelta = new Vector2(w, CardH);
-            c.Back.rectTransform.sizeDelta = new Vector2(w, CardH);
-            c.Glow.rectTransform.sizeDelta = new Vector2(w + 32f, CardH + 20f);
-            c.Text.rectTransform.sizeDelta = new Vector2(w - 10f - c.Text.rectTransform.anchoredPosition.x, 14f);
+            card.Root.SetAsFirstSibling();
         }
 
         Card NewCard()
         {
             var c = new Card();
-            c.Root = UiKit.Rect(_root, "toast", 0f, 0f, CardW, CardH);
+            c.Root = UiKit.Rect(_root, "toast", 0f, 0f, 0f, 0f);
             c.Group = c.Root.gameObject.AddComponent<CanvasGroup>();
-            c.Group.blocksRaycasts = false; // notices never catch clicks meant for the world
-            c.Glow = UiKit.Fill(c.Root, "glow", -16f, -10f, CardW + 32f, CardH + 20f, Color.clear);
+            c.Group.blocksRaycasts = false;
+            c.Layout = c.Root.gameObject.AddComponent<VerticalLayoutGroup>();
+            c.Layout.childControlWidth = c.Layout.childControlHeight = true;
+            c.Layout.childForceExpandHeight = false;
+            c.Glow = UiKit.Fill(c.Root, "glow", -8f, -5f, 16f, 10f, Color.clear);
             c.Glow.sprite = UiKit.Glow(_ui, 64);
-            c.Back = UiKit.Fill(c.Root, "back", 0f, 0f, CardW, CardH, new Color(0.03f, 0.027f, 0.035f, 0.88f));
-            c.Bar = UiKit.Fill(c.Root, "bar", 0f, 0f, 3f, CardH, Color.white);
-            c.Icon = _ui.Sprite(c.Root, "ui/dot", 6f, 3f, 24f, 24f);
-            c.Text = UiKit.Label(c.Root, "", 34f, 8f, CardW - 40f, 14f, 12, TextAnchor.UpperLeft, UiKit.Ink);
-            c.Text.horizontalOverflow = HorizontalWrapMode.Overflow;
+            c.Back = UiKit.Fill(c.Root, "back", 0f, 0f, 0f, 0f, new Color(0.03f, 0.027f, 0.035f, 0.88f));
+            c.Bar = UiKit.Fill(c.Root, "bar", 0f, 0f, 3f, 0f, Color.white);
+            c.Icon = _ui.Sprite(c.Root, "ui/dot", 8f, 4f, 24f, 24f);
+            foreach (var decoration in new[] { c.Glow, c.Back, c.Bar, c.Icon })
+                decoration.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            c.Glow.rectTransform.anchorMin = c.Back.rectTransform.anchorMin = c.Bar.rectTransform.anchorMin = Vector2.zero;
+            c.Glow.rectTransform.anchorMax = c.Back.rectTransform.anchorMax = Vector2.one;
+            c.Text = UiKit.Label(c.Root, "", 0f, 0f, 0f, 0f, 15, color: UiKit.Ink);
             return c;
         }
 
@@ -437,23 +440,16 @@ namespace Lanternkeeper.View
             Flush();
             SaveHistory();
             dt = Mathf.Min(dt, 0.1f); // a stalled frame (window switch, load) must not eat the notices whole
-            // Newest on top.
-            _cards.Sort((a, b) => a.Live != b.Live ? (a.Live ? -1 : 1) : a.T.CompareTo(b.T));
-            int row = 0;
             foreach (var c in _cards)
             {
                 if (!c.Live) continue;
                 c.T += dt;
                 if (c.T >= c.Life) { c.Live = false; c.Root.gameObject.SetActive(false); continue; }
-                // Slides in from the left, fades out; positions step to whole UI pixels.
-                float slide = Mathf.Round(Mathf.Lerp(-30f, 0f, Mathf.Clamp01(c.T / 0.18f)));
-                c.Root.anchoredPosition = new Vector2(slide, -row * (CardH + Gap));
                 float a = Mathf.Clamp01(c.T / 0.15f) * Mathf.Clamp01((c.Life - c.T) / 0.6f);
                 a = Mathf.Round(a * 8f) / 8f; // eight steps: the canvas rebuilds a few times per card, not every frame
                 if (!Mathf.Approximately(c.Group.alpha, a)) c.Group.alpha = a;
                 var glow = c.W == Weight.Big ? new Color(c.Bar.color.r, c.Bar.color.g, c.Bar.color.b, 0.35f) : Color.clear;
                 if (c.Glow.color != glow) c.Glow.color = glow;
-                row++;
             }
         }
     }

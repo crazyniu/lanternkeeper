@@ -41,8 +41,8 @@ namespace Lanternkeeper.View
             for (int i = 0; i < labels.Length; i++)
             {
                 float y = 6f + i * 25f;
-                UiKit.Label(_root, labels[i], 12f, y, 140f, 25f, 15, TextAnchor.MiddleLeft, UiKit.Ink);
-                _values[i] = UiKit.Label(_root, "", 146f, y, 55f, 25f, 17, TextAnchor.MiddleRight, UiKit.Gold);
+                UiKit.Label(_root, labels[i], 12f, y, 122f, 25f, 15, TextAnchor.MiddleLeft, UiKit.Ink);
+                _values[i] = UiKit.Label(_root, "", 134f, y, 67f, 25f, 17, TextAnchor.MiddleRight, UiKit.Gold);
                 _trends[i] = UiKit.Label(_root, "", 205f, y, 16f, 25f, 14, TextAnchor.MiddleCenter);
             }
             _delta = UiKit.Label(_root, "", 0f, H + 2f, W, 23f, 16, TextAnchor.MiddleRight, UiKit.Good);

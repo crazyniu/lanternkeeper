@@ -106,7 +106,8 @@ namespace Lanternkeeper.View
             ItemStyle.HasSprite = catalog.Has;
             _ui = new UiKit(catalog); // screen-space GUI (2026-11-21 재기획 §5.1); panels move onto it one by one
             _minimap = new MinimapView(_ui, World);
-            _toasts = new ToastView(_ui);
+            _hudBar = new HudBar(_ui, World) { OpenMenu = OpenFromMenu };
+            _toasts = new ToastView(_ui, _hudBar.ProgressPanel);
             UiKit.Clicked = () => _audio.Ui("ui_click");
             _settings = new SettingsPanel(_ui) { OnPick = ChangeSetting, OnCharacters = OpenCharacters };
             _help = new HelpPanel(_ui);
@@ -124,7 +125,6 @@ namespace Lanternkeeper.View
             _gear.OnNotice = _toasts.Tip;
             _ringPanel.OnChanged = () => _saveSoon = true;
             // 재기획 §5.8: the screen HUD (lantern vial, skill bar, icon menu) replaces the world-space corner and menu.
-            _hudBar = new HudBar(_ui, World) { OpenMenu = OpenFromMenu };
             _hud.HideCorner();
             _menu.Hidden = true;
             _classSelect = new ClassSelectPanel(_ui) { OnPick = ChooseClass };
@@ -140,7 +140,7 @@ namespace Lanternkeeper.View
             _augment = new AugmentPanel(_ui, id => _audio.Sfx(id)) { OnChanged = () => _saveSoon = true };
             _hunt = new HuntPanel(_ui, _minimap);
             _banner = new LootBanner(_ui);
-            _tips = new FirstTips(_ui); // UX plan D4: first-time lines
+            _tips = new FirstTips(_hudBar.ProgressPanel); // UX plan D4: first-time lines
             _eventPrompt = new EventPrompt(_ui); // UX plan D7: the event's choices as a box over the windows
             _reveal = new LootReveal(_ui); // 11-24: a legendary or unique find gets its own card
             _reveal.OnOpenBag = () => { if (!_gear.Visible) OpenFromMenu(0); };
@@ -604,7 +604,7 @@ namespace Lanternkeeper.View
             _augment.Update(Time.deltaTime, World, !_offline.Visible && !_classSelect.Visible && !reading);
             // The hunt board steps aside while a window is open: windows cut it down to bare numbers (loop 2 P0).
             _hunt.Update(World, Time.unscaledDeltaTime, !_uiHidden && !_offline.Visible && !_classSelect.Visible && !reading);
-            _tips.Hidden = _uiHidden || _offline.Visible || _classSelect.Visible || _augment.Visible;
+            _tips.Hidden = _uiHidden || _offline.Visible || _classSelect.Visible || _augment.Visible || reading;
             _tips.Render(Time.unscaledDeltaTime);
             // Under an open window it waits (critique 6: the box lay over the skill card); its own timer still picks the default.
             _eventPrompt.Render(World, _uiHidden || _offline.Visible || _classSelect.Visible || _anyWindowWas || _character.Visible);

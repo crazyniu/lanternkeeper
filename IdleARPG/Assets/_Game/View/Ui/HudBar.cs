@@ -13,7 +13,7 @@ namespace Lanternkeeper.View
         const float SkillRowW = Slot * 4f + SlotGap * 3f;
         const float BottomMargin = 14f, DropW = 154f, DropH = 84f;
         readonly RectTransform _dropRack;
-        float _bottomWidth;
+        float _layoutWidth;
         readonly UiKit _ui;
         readonly SimWorld _world;
         readonly RectTransform _root, _bar, _menu;
@@ -248,7 +248,7 @@ namespace Lanternkeeper.View
             _bossGroup.alpha = 0f;
 
             const int columns = 5;
-            const float cell = 42f, gap = 4f;
+            const float cell = 40f, gap = 8f;
             float menuWidth = columns * (cell + gap) - gap;
             _menu = UiKit.Rect(_root, "Shortcuts", 0f, 0f, menuWidth, 2f * cell + gap);
             _menu.anchorMin = _menu.anchorMax = _menu.pivot = new Vector2(1f, 0f);
@@ -263,7 +263,7 @@ namespace Lanternkeeper.View
                 var back = ui.Sprite(_menu, "ui/ui2_cell", (i % columns) * (cell + gap),
                     (i / columns) * (cell + gap), cell, cell, sliced: true);
                 back.raycastTarget = true;
-                if (ui.Catalog.Has(entry.icon)) ui.Sprite(back.transform, entry.icon, 3f, 3f, 36f, 36f);
+                if (ui.Catalog.Has(entry.icon)) ui.Sprite(back.transform, entry.icon, 2f, 2f, 36f, 36f);
                 else UiKit.Label(back.transform, entry.label, 0f, 0f, cell, cell, 16, TextAnchor.MiddleCenter, UiKit.Gold, initialOnly: true);
                 var hover = ui.Sprite(back.transform, "ui/ui2_cell_hover", 0f, 0f, cell, cell, sliced: true);
                 hover.enabled = false;
@@ -309,9 +309,7 @@ namespace Lanternkeeper.View
         public void Render(float dt)
         {
             if (!Visible) return;
-            var width = _root.rect.width;
-            ProgressPanel.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, Mathf.Min(352f, width * 0.31f));
-            _menu.anchoredPosition = new Vector2(-16f, width < 1150f ? 124f : 16f);
+            if (_layoutWidth != _root.rect.width) Layout(_root.rect.width);
             var h = _world.Hero;
             float k = 1f - Mathf.Exp(-dt / 0.12f);
             // Pulses step eight times a second: the HUD shares the canvas with the windows, and a colour change every
@@ -412,18 +410,30 @@ namespace Lanternkeeper.View
                 : h.ClassId == "starseer" ? new Color(0.65f, 0.6f, 1f, 0.9f) : new Color(1f, 0.45f, 0.15f, 0.9f);
         }
 
+        void Layout(float width)
+        {
+            _layoutWidth = width;
+            float progressWidth = Mathf.Min(352f, width * 0.31f);
+            ProgressPanel.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, progressWidth);
+            float left = progressWidth + 28f;
+            float right = width - MinimapView.DockWidth - MinimapView.Margin - 12f;
+            float bossWidth = Mathf.Clamp(right - left, 0f, BossW);
+            float bossCenter = Mathf.Clamp(width * 0.5f, left + bossWidth * 0.5f, right - bossWidth * 0.5f);
+            _boss.localScale = Vector3.one * (bossWidth / BossW);
+            _boss.anchoredPosition = new Vector2(bossCenter - width * 0.5f, -12f);
+
+            float scale = Mathf.Min(1f, (width - 2f * BottomMargin) / BarW);
+            _bar.localScale = new Vector3(scale, scale, 1f);
+            float sideSpace = (width - BarW * scale) * 0.5f;
+            float aboveBar = BottomMargin * 2f + BarH * scale;
+            _dropRack.anchoredPosition = new Vector2(BottomMargin,
+                sideSpace < DropW + 2f * BottomMargin ? aboveBar : BottomMargin);
+            _menu.anchoredPosition = new Vector2(-16f,
+                sideSpace < _menu.rect.width + 32f ? aboveBar : BottomMargin);
+        }
+
         void RenderDrops()
         {
-            float width = _root.rect.width;
-            if (width != _bottomWidth)
-            {
-                _bottomWidth = width;
-                float scale = Mathf.Min(1f, (width - 2f * BottomMargin) / BarW);
-                _bar.localScale = new Vector3(scale, scale, 1f);
-                float sideSpace = (width - BarW * scale) * 0.5f;
-                float bottom = sideSpace < DropW + 2f * BottomMargin ? BottomMargin * 2f + BarH * scale : BottomMargin;
-                _dropRack.anchoredPosition = new Vector2(BottomMargin, bottom);
-            }
             bool show = !_windowOpen && _world.RecentDrops.Count > 0;
             if (_dropRack.gameObject.activeSelf != show)
             {
