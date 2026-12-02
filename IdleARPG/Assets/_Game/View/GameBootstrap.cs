@@ -39,7 +39,7 @@ namespace Lanternkeeper.View
         EventPrompt _eventPrompt;
         LootReveal _reveal;
         bool _hudHiddenForClass;
-        bool _firstRun;
+        bool _firstRun, _classChangePending;
         OfflinePanel _offline;
         AugmentPanel _augment;
         HuntPanel _hunt;
@@ -57,6 +57,8 @@ namespace Lanternkeeper.View
             if (cam == null) cam = Camera.main;
             if (catalog == null) catalog = ScriptableObject.CreateInstance<SpriteCatalog>();
 
+            bool switchedClass = _switchedClass;
+            _switchedClass = false;
             OfflineReport report = null;
             string warning = null;
             if (useSaves)
@@ -71,11 +73,16 @@ namespace Lanternkeeper.View
                         World = SimWorld.FromSave(data);
                         double away = DateTimeOffset.UtcNow.ToUnixTimeSeconds() - data.SavedAtUnix;
                         // GDD §7.1: idle hunting is one character at a time — the one you switched away from did not hunt.
-                        report = _switchedClass ? null : World.ApplyOffline(away);
-                        _switchedClass = false;
+                        report = switchedClass ? null : World.ApplyOffline(away);
                         Debug.Log($"[Lanternkeeper] loaded {source}: Lv {World.Hero.Level}, floor {World.FloorIndex}, away {away:0}s");
                     }
                     else if (result == SaveSystem.LoadResult.NoSave && !System.IO.File.Exists(ActiveFile)) _firstRun = true; // GDD §7.1: choose a class
+                    else if (result == SaveSystem.LoadResult.NewerVersion)
+                    {
+                        _saves = null;
+                        warning = "새 버전에서 만든 세이브입니다. 이번 진행은 저장되지 않습니다";
+                        Debug.LogWarning("[Lanternkeeper] newer save left intact: " + source);
+                    }
                     else if (result == SaveSystem.LoadResult.AllUnreadable)
                     {
                         // Never let a fresh game overwrite progress that only failed to load (review 1-1).
@@ -198,7 +205,7 @@ namespace Lanternkeeper.View
         {
             var h = World.Hero;
             if (h.WickLevel <= 0 && h.WickXp <= 0) return;
-            try { System.IO.File.WriteAllText(WickFile, h.WickLevel + " " + h.WickXp); }
+            try { SaveSystem.WriteAtomic(WickFile, h.WickLevel + " " + h.WickXp); }
             catch (Exception e) { Debug.LogWarning("[Lanternkeeper] could not write the account wick: " + e.Message); }
         }
 
@@ -246,15 +253,26 @@ namespace Lanternkeeper.View
 
         void ChooseClass(string classId)
         {
+            if (_classChangePending) return;
             // From the game: keep this character's progress before another one loads (the first launch has none yet).
-            if (!_firstRun && classId != World.Hero.ClassId && useSaves && _saves != null) Save(rotateNow: false);
-            try { System.IO.File.WriteAllText(ActiveFile, classId); }
-            catch (Exception e) { Debug.LogWarning("[Lanternkeeper] could not remember the class: " + e.Message); }
+            if (!_firstRun && classId != World.Hero.ClassId && useSaves && !Save(rotateNow: false))
+            {
+                _toasts.Tip("현재 캐릭터를 저장하지 못했습니다. 캐릭터를 바꾸지 않았습니다");
+                return;
+            }
+            try { SaveSystem.WriteAtomic(ActiveFile, classId); }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[Lanternkeeper] could not remember the class: " + e.Message);
+                _toasts.Tip("캐릭터 선택을 저장하지 못했습니다. 다시 시도해 주세요");
+                return;
+            }
             _classSelect.Show(false);
             _hud.SetVisible(true);
             _hudBar.Visible = true;
             _minimap.Hide(false);
-            if (classId == World.Hero.ClassId) return;
+            if (classId == World.Hero.ClassId) { _firstRun = false; return; }
+            _classChangePending = true;
             _switchedClass = true;
             UnityEngine.SceneManagement.SceneManager.LoadScene(UnityEngine.SceneManagement.SceneManager.GetActiveScene().buildIndex);
         }
@@ -785,29 +803,33 @@ namespace Lanternkeeper.View
 
         void Save() => Save(false);
 
-        void Save(bool rotateNow)
+        bool Save(bool rotateNow)
         {
             _saveSoon = false;
             _saveTimer = 0f;
-            if (_saves == null || World == null) return;
+            if (_firstRun || _classChangePending || _saves == null || World == null) return false;
             bool rotate = rotateNow || _backupTimer >= BackupSeconds;
-            if (rotate) _backupTimer = 0f;
             try
             {
                 _saves.Save(World.ToSave(), DateTime.UtcNow, rotate);
+                if (rotate) _backupTimer = 0f;
                 StoreAccountWick();
                 if (_saveFailures >= 3) _hud.SetWarning(null);
                 _saveFailures = 0;
+                return true;
             }
             catch (Exception e)
             {
                 _saveFailures++;
                 Debug.LogWarning("[Lanternkeeper] save failed: " + e.Message);
                 if (_saveFailures >= 3) _hud.SetWarning("저장에 계속 실패하고 있습니다");
+                return false;
             }
         }
 
         int _saveFailures;
+
+        void OnDestroy() => _presenter?.Dispose();
 
         void OnApplicationQuit() { Save(); _toasts?.OnApplicationQuit(); } // the journal keeps its last lines too
 

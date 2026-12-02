@@ -144,7 +144,7 @@ namespace Lanternkeeper.Sim
         void SeedEfficiency(float kpm, float xpm, float dpm)
         {
             _minutes.Clear();
-            if (kpm <= 0f && xpm <= 0f) return;
+            if (kpm <= 0f && xpm <= 0f && dpm <= 0f) return;
             for (int i = 0; i < WindowMinutes; i++) _minutes.Enqueue((kpm, xpm, dpm));
         }
 
@@ -191,8 +191,8 @@ namespace Lanternkeeper.Sim
                 DropsPerMinute = DropsPerMinute,
             };
             for (int i = 0; i < Hero.Gear.Spots.Length; i++)
-                if (Hero.Gear.Spots[i] != null) s.Equipped.Add(new EquippedEntry { Spot = i, Item = Hero.Gear.Spots[i] });
-            s.Bag.AddRange(Bag.Items);
+                if (Hero.Gear.Spots[i] != null) s.Equipped.Add(new EquippedEntry { Spot = i, Item = Hero.Gear.Spots[i].Copy() });
+            foreach (var item in Bag.Items) s.Bag.Add(item.Copy());
             foreach (var it in RecentDrops) s.RecentDropUids.Add(it.Uid);
             s.Preset = Hero.Preset;
             s.TalentFocus = Hero.TalentFocus;
@@ -239,7 +239,8 @@ namespace Lanternkeeper.Sim
             double minutes = r.CappedSeconds / 60.0;
             r.Kills = (int)Math.Round(KillsPerMinute * minutes * OfflineRules.Efficiency);
             r.XpGained = (long)Math.Round(XpPerMinute * minutes * OfflineRules.Efficiency);
-            int drops = (int)Math.Round(DropsPerMinute * minutes * OfflineRules.Efficiency);
+            r.DropsRolled = (int)Math.Round(DropsPerMinute * minutes * OfflineRules.Efficiency);
+            if (r.Empty) return r;
 
             int ash0 = Bag.AshShards;
             Events.Clear();
@@ -278,7 +279,7 @@ namespace Lanternkeeper.Sim
             }
 
             var dropped = new List<Item>();
-            for (int i = 0; i < drops; i++)
+            for (int i = 0; i < r.DropsRolled; i++)
             {
                 var item = DropItem(Hero.Pos, Rarity.Common);
                 dropped.Add(item);
@@ -318,12 +319,13 @@ namespace Lanternkeeper.Sim
             foreach (var e in s.Equipped)
                 if (e?.Item != null && e.Spot >= 0 && e.Spot < h.Gear.Spots.Length && ItemData.HasBase(e.Item.BaseId))
                 {
-                    ItemGen.AdoptForClass(e.Item, h.ClassId); // gear from before class bases becomes this class's
-                    ItemGen.AdoptUnique(e.Item); // a unique from before 11-24 gets its id and its own power
+                    var item = e.Item.Copy();
+                    ItemGen.AdoptForClass(item, h.ClassId); // gear from before class bases becomes this class's
+                    ItemGen.AdoptUnique(item); // a unique from before 11-24 gets its id and its own power
                     // Another class's unique worn from an older save comes off into the bag (it can't be worn now).
-                    if (!HeroStats.FitsClass(e.Item, h.ClassId)) { offClass.Add(e.Item); maxUid = Math.Max(maxUid, e.Item.Uid); continue; }
-                    h.Gear.Spots[e.Spot] = e.Item;
-                    maxUid = Math.Max(maxUid, e.Item.Uid);
+                    maxUid = Math.Max(maxUid, item.Uid);
+                    if (!HeroStats.FitsClass(item, h.ClassId)) { offClass.Add(item); continue; }
+                    h.Gear.Spots[e.Spot] = item;
                 }
             HeroStats.Recompute(h);
             h.Stats.Hp = h.Stats.MaxHp * Math.Max(0.05f, Math.Min(1f, s.HpFraction));
@@ -333,7 +335,14 @@ namespace Lanternkeeper.Sim
             w._minuteKills0 = s.Kills;
             w.Bag.Items.Clear();
             foreach (var it in s.Bag)
-                if (it != null && ItemData.HasBase(it.BaseId)) { ItemGen.AdoptForClass(it, h.ClassId); ItemGen.AdoptUnique(it); w.Bag.Items.Add(it); maxUid = Math.Max(maxUid, it.Uid); }
+                if (it != null && ItemData.HasBase(it.BaseId))
+                {
+                    var item = it.Copy();
+                    ItemGen.AdoptForClass(item, h.ClassId);
+                    ItemGen.AdoptUnique(item);
+                    w.Bag.Items.Add(item);
+                    maxUid = Math.Max(maxUid, item.Uid);
+                }
             w.Bag.Items.AddRange(offClass); // taken off above; Trim below keeps the bag at forty
             w.NextItemUid = Math.Max(Math.Max(1, s.NextItemUid), maxUid + 1); // never reuse a uid
             w._dropsTotal = 0;

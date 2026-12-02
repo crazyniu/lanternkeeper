@@ -18,7 +18,7 @@ namespace Lanternkeeper.View
         public bool Previewing;
 
         /// <summary>Test builds only: its shortcuts grant levels and legendaries into the save. Off before release.</summary>
-        public const bool Enabled = true;
+        public static bool Enabled => Application.isEditor || Debug.isDebugBuild;
 
         public DebugPanel(Transform camera, SimWorld world, SpriteCatalog catalog, Material material)
         {

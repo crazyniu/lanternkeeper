@@ -11,11 +11,12 @@ namespace Lanternkeeper.View
     /// bilinear filtering (integer prescale + bilinear: every art pixel stays one block, only its edges soften). Any
     /// zoom between whole steps then looks sharp and steady.
     /// </summary>
-    public sealed class WorldPresenter
+    public sealed class WorldPresenter : System.IDisposable
     {
         readonly Camera _world;
         readonly PixelPerfectCamera _ppc;
         readonly RawImage _image;
+        readonly GameObject _presentCamera, _canvas;
         RenderTexture _rt;
 
         // 화면 왜곡 (희승 11-23 VFX 미션): shockwaves bend the picture as it is drawn (Shaders/WorldPresent).
@@ -37,18 +38,19 @@ namespace Lanternkeeper.View
             _world = world;
             _ppc = ppc;
             // A camera that only clears the screen: the world arrives as a picture on the canvas under the GUI.
-            var present = new GameObject("Present Camera").AddComponent<Camera>();
+            _presentCamera = new GameObject("Present Camera");
+            var present = _presentCamera.AddComponent<Camera>();
             present.cullingMask = 0;
             present.clearFlags = CameraClearFlags.SolidColor;
             present.backgroundColor = Color.black;
             present.orthographic = true;
             present.depth = world.depth + 1;
-            var canvasGo = new GameObject("World Picture", typeof(RectTransform));
-            var canvas = canvasGo.AddComponent<Canvas>();
+            _canvas = new GameObject("World Picture", typeof(RectTransform));
+            var canvas = _canvas.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             canvas.sortingOrder = -100; // under the GUI (100)
             _image = new GameObject("picture", typeof(RectTransform)).AddComponent<RawImage>();
-            _image.transform.SetParent(canvasGo.transform, false);
+            _image.transform.SetParent(_canvas.transform, false);
             var r = _image.rectTransform;
             r.anchorMin = Vector2.zero;
             r.anchorMax = Vector2.one;
@@ -133,8 +135,7 @@ namespace Lanternkeeper.View
             int h = Mathf.Max(2, Even(Mathf.CeilToInt(Screen.height / zoom))) * n;
             if (_rt == null || _rt.width != w || _rt.height != h)
             {
-                _world.targetTexture = null;
-                if (_rt != null) { _rt.Release(); Object.Destroy(_rt); }
+                ReleaseTarget();
                 _rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB)
                 {
                     name = "World Picture", filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp,
@@ -150,6 +151,24 @@ namespace Lanternkeeper.View
             }
             Zoom = zoom;
             TickRipples(Time.deltaTime);
+        }
+
+        void ReleaseTarget()
+        {
+            if (_rt == null) return;
+            if (_world != null && _world.targetTexture == _rt) _world.targetTexture = null;
+            if (_image != null && _image.texture == _rt) _image.texture = null;
+            _rt.Release();
+            Object.Destroy(_rt);
+            _rt = null;
+        }
+
+        public void Dispose()
+        {
+            ReleaseTarget();
+            if (_canvas != null) Object.Destroy(_canvas);
+            if (_presentCamera != null) Object.Destroy(_presentCamera);
+            if (_present != null) Object.Destroy(_present);
         }
 
         static int Even(int v) => v + (v & 1);

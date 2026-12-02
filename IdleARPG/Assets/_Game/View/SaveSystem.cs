@@ -36,7 +36,7 @@ namespace Lanternkeeper.View
         /// <summary>The Editor uses its own folder so fast-forwarded play sessions never touch the player build's save.</summary>
         public static string DefaultDir => Path.Combine(Application.persistentDataPath, Application.isEditor ? "saves-editor" : "saves");
 
-        public enum LoadResult { NoSave, Loaded, AllUnreadable }
+        public enum LoadResult { NoSave, Loaded, AllUnreadable, NewerVersion }
 
         string PathOf(string name) => Path.Combine(Dir, name);
         string BackupName(int i) => $"save.bak{i}.json";
@@ -48,17 +48,21 @@ namespace Lanternkeeper.View
             return JsonUtility.ToJson(env, true);
         }
 
-        public static bool TryDecode(string text, out SaveData data)
+        public static bool TryDecode(string text, out SaveData data) => TryDecode(text, out data, out _);
+
+        static bool TryDecode(string text, out SaveData data, out bool newerVersion)
         {
             data = null;
+            newerVersion = false;
             if (string.IsNullOrWhiteSpace(text)) return false;
             try
             {
                 var env = JsonUtility.FromJson<Envelope>(text);
                 if (env == null || string.IsNullOrEmpty(env.payload) || env.checksum != Hash(env.payload)) return false;
+                if (env.version > SaveData.CurrentVersion) { newerVersion = true; return false; }
                 data = JsonUtility.FromJson<SaveData>(env.payload);
-                if (data == null) return false;
-                if (IsFromNewerBuild(data)) { data = null; return false; } // keep it intact; quarantine instead of downgrading
+                newerVersion = data != null && IsFromNewerBuild(data);
+                if (newerVersion || data == null) { data = null; return false; }
                 Migrate(data);
                 return true;
             }
@@ -90,8 +94,8 @@ namespace Lanternkeeper.View
         {
             data.SavedAtUnix = new DateTimeOffset(utcNow).ToUnixTimeSeconds();
             string text = Encode(data);
-            string main = PathOf(MainFile), tmp = main + ".tmp";
-            if (rotateBackup && File.Exists(main))
+            string main = PathOf(MainFile);
+            if (rotateBackup && File.Exists(main) && TryDecode(File.ReadAllText(main, Encoding.UTF8), out _))
             {
                 for (int i = Backups; i >= 2; i--)
                 {
@@ -100,7 +104,13 @@ namespace Lanternkeeper.View
                 }
                 File.Copy(main, PathOf(BackupName(1)), true);
             }
+            WriteAtomic(main, text);
+        }
+
+        internal static void WriteAtomic(string main, string text)
+        {
             // Flush to disk before the swap so a power cut can't leave a renamed-but-empty main file.
+            string tmp = main + ".tmp";
             var bytes = new UTF8Encoding(false).GetBytes(text);
             using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
             {
@@ -108,15 +118,13 @@ namespace Lanternkeeper.View
                 fs.Flush(true);
             }
             if (!File.Exists(main)) { File.Move(tmp, main); return; }
-            // ReplaceFile fails (1175/1176) while antivirus or sync tools hold the target: retry, then fall back to a copy.
-            for (int attempt = 0; attempt < 3; attempt++)
+            // Retry a locked destination, but never overwrite the last complete save with a non-atomic copy.
+            for (int attempt = 0; ; attempt++)
             {
                 try { File.Replace(tmp, main, null); return; }
-                catch (IOException) { System.Threading.Thread.Sleep(60); }
-                catch (UnauthorizedAccessException) { System.Threading.Thread.Sleep(60); }
+                catch (IOException) when (attempt < 2) { System.Threading.Thread.Sleep(60); }
+                catch (UnauthorizedAccessException) when (attempt < 2) { System.Threading.Thread.Sleep(60); }
             }
-            File.Copy(tmp, main, true);
-            File.Delete(tmp);
         }
 
         /// <summary>The newest valid save (main, then backups 1..3), or null. <paramref name="source"/> names the file used.</summary>
@@ -135,7 +143,8 @@ namespace Lanternkeeper.View
                 try { text = File.ReadAllText(path, Encoding.UTF8); }
                 catch (IOException) { continue; }
                 catch (UnauthorizedAccessException) { continue; }
-                if (TryDecode(text, out var data)) { source = name; result = LoadResult.Loaded; return data; }
+                if (TryDecode(text, out var data, out bool newerVersion)) { source = name; result = LoadResult.Loaded; return data; }
+                if (newerVersion) { source = name; result = LoadResult.NewerVersion; return null; }
                 Debug.LogWarning($"[Lanternkeeper] save '{name}' failed its checksum or is unreadable; trying the next backup");
             }
             result = anyFile ? LoadResult.AllUnreadable : LoadResult.NoSave;
@@ -148,15 +157,14 @@ namespace Lanternkeeper.View
         /// </summary>
         public string Quarantine(DateTime utcNow)
         {
-            var dir = Path.Combine(Dir, "corrupt-" + utcNow.ToString("yyyyMMdd-HHmmss"));
+            var dir = Path.Combine(Dir, "corrupt-" + utcNow.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(dir);
             foreach (var name in Candidates())
             {
                 var path = PathOf(name);
                 if (!File.Exists(path)) continue;
-                try { File.Copy(path, Path.Combine(dir, name), true); File.Delete(path); }
-                catch (IOException) { }
-                catch (UnauthorizedAccessException) { }
+                // Move within the same save directory. A failed move must reach the caller so it disables saving.
+                File.Move(path, Path.Combine(dir, name));
             }
             return dir;
         }

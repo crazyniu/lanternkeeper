@@ -78,6 +78,55 @@ namespace Lanternkeeper.Tests
         }
 
         [Test]
+        public void Rotating_after_backup_recovery_preserves_the_last_good_backup()
+        {
+            var sys = new SaveSystem(_dir);
+            var now = DateTime.UtcNow;
+            var save = new SimWorld(58).ToSave();
+            sys.Save(save, now, false);
+            sys.Save(save, now, true);
+            var main = Path.Combine(_dir, SaveSystem.MainFile);
+            var backup = Path.Combine(_dir, "save.bak1.json");
+            string good = File.ReadAllText(backup);
+            File.WriteAllText(main, "corrupt main");
+            var recovered = sys.Load(out var source);
+            Assert.That(source, Is.EqualTo("save.bak1.json"));
+            sys.Save(recovered, now, true);
+            Assert.That(File.ReadAllText(backup), Is.EqualTo(good));
+        }
+
+        [Test]
+        public void Newer_main_does_not_load_an_older_backup_as_if_it_were_current()
+        {
+            var sys = new SaveSystem(_dir);
+            var now = DateTime.UtcNow;
+            var save = new SimWorld(59).ToSave();
+            sys.Save(save, now, false);
+            save.Version++;
+            sys.Save(save, now, true);
+
+            Assert.That(sys.Load(out var source, out var result), Is.Null);
+            Assert.That(result, Is.EqualTo(SaveSystem.LoadResult.NewerVersion));
+            Assert.That(source, Is.EqualTo(SaveSystem.MainFile));
+            Assert.That(File.ReadAllText(Path.Combine(_dir, SaveSystem.MainFile)), Is.EqualTo(SaveSystem.Encode(save)));
+        }
+
+        [Test]
+        public void A_second_quarantine_at_the_same_time_keeps_both_originals()
+        {
+            var sys = new SaveSystem(_dir);
+            string main = Path.Combine(_dir, SaveSystem.MainFile);
+            var now = DateTime.UtcNow;
+            File.WriteAllText(main, "first");
+            var first = sys.Quarantine(now);
+            File.WriteAllText(main, "second");
+            var second = sys.Quarantine(now);
+            Assert.That(first, Is.Not.EqualTo(second));
+            Assert.That(File.ReadAllText(Path.Combine(first, SaveSystem.MainFile)), Is.EqualTo("first"));
+            Assert.That(File.ReadAllText(Path.Combine(second, SaveSystem.MainFile)), Is.EqualTo("second"));
+        }
+
+        [Test]
         public void Garbage_file_is_rejected_and_nothing_valid_returns_null()
         {
             var sys = new SaveSystem(_dir);
