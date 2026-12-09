@@ -39,7 +39,7 @@ namespace Lanternkeeper.View
         public enum LoadResult { NoSave, Loaded, AllUnreadable, NewerVersion }
 
         string PathOf(string name) => Path.Combine(Dir, name);
-        string BackupName(int i) => $"save.bak{i}.json";
+        static string BackupName(int i) => $"save.bak{i}.json";
 
         public static string Encode(SaveData data)
         {
@@ -130,13 +130,16 @@ namespace Lanternkeeper.View
         /// <summary>The newest valid save (main, then backups 1..3), or null. <paramref name="source"/> names the file used.</summary>
         public SaveData Load(out string source) => Load(out source, out _);
 
-        public SaveData Load(out string source, out LoadResult result)
+        public SaveData Load(out string source, out LoadResult result) => LoadExisting(Dir, out source, out result);
+
+        /// <summary>Reads an existing slot and its backups without creating or changing its directory.</summary>
+        public static SaveData LoadExisting(string dir, out string source, out LoadResult result)
         {
             source = null;
             bool anyFile = false;
             foreach (var name in Candidates())
             {
-                var path = PathOf(name);
+                var path = Path.Combine(dir, name);
                 if (!File.Exists(path)) continue;
                 anyFile = true;
                 string text;
@@ -169,7 +172,7 @@ namespace Lanternkeeper.View
             return dir;
         }
 
-        System.Collections.Generic.IEnumerable<string> Candidates()
+        static System.Collections.Generic.IEnumerable<string> Candidates()
         {
             yield return MainFile;
             for (int i = 1; i <= Backups; i++) yield return BackupName(i);
