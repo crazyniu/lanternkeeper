@@ -246,8 +246,8 @@ namespace Lanternkeeper.View
             if (World != null && classId == World.Hero.ClassId && !_firstRun) return Summary(World.Hero.Level, World.FloorIndex);
             try
             {
-                var path = System.IO.Path.Combine(ClassDir(classId), SaveSystem.MainFile);
-                if (!System.IO.File.Exists(path) || !SaveSystem.TryDecode(System.IO.File.ReadAllText(path), out var d) || d == null) return null;
+                var d = SaveSystem.LoadExisting(ClassDir(classId), out _, out _);
+                if (d == null) return null;
                 if (d.ClassId != null && d.ClassId != classId) return null;
                 return Summary(d.Level, d.FloorIndex);
             }

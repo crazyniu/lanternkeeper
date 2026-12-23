@@ -78,6 +78,33 @@ namespace Lanternkeeper.Tests
         }
 
         [Test]
+        public void Character_save_preview_uses_backup_without_changing_files()
+        {
+            var sys = new SaveSystem(_dir);
+            var save = new SimWorld(58).ToSave();
+            save.Level = 23;
+            var utc = DateTime.UtcNow;
+            sys.Save(save, utc, rotateBackup: false);
+            sys.Save(save, utc, rotateBackup: true);
+            string main = Path.Combine(_dir, SaveSystem.MainFile);
+            File.WriteAllText(main, "corrupt main");
+            var preview = SaveSystem.LoadExisting(_dir, out var source, out var result);
+            Assert.That(result, Is.EqualTo(SaveSystem.LoadResult.Loaded));
+            Assert.That(source, Is.EqualTo("save.bak1.json"));
+            Assert.That(preview.Level, Is.EqualTo(23));
+            Assert.That(File.ReadAllText(main), Is.EqualTo("corrupt main"));
+        }
+
+        [Test]
+        public void Character_save_preview_does_not_create_an_unplayed_slot()
+        {
+            var preview = SaveSystem.LoadExisting(_dir, out _, out var result);
+            Assert.That(preview, Is.Null);
+            Assert.That(result, Is.EqualTo(SaveSystem.LoadResult.NoSave));
+            Assert.That(Directory.Exists(_dir), Is.False);
+        }
+
+        [Test]
         public void Rotating_after_backup_recovery_preserves_the_last_good_backup()
         {
             var sys = new SaveSystem(_dir);
